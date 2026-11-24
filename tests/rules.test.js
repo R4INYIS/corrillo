@@ -4,6 +4,31 @@ const vm = require('node:vm');
 const { loadApp } = require('./helpers');
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
+test('las escalas abarcan todas las respuestas con cualquiera de sus topes y no leen el valor', () => {
+  const { C } = loadApp();
+  const keys = Object.keys(C.content.cifras).concat(Object.keys(C.content.estimaciones));
+  const cards = [...C.estimatePool({ cats: keys }), ...Object.values(C.content.precios).flat()];
+  const pairs = Object.values(C.content.cifras).flat().map((row) =>
+    [0, 3].map((start) => [row[start], row[start + 1], row[start + 2], row[6], row[7]]));
+  for (const bundle of [...cards.map((card) => [card]), ...pairs]) {
+    for (const random of [0, 0.5, 0.99]) {
+      const scale = C.numberScale(bundle, () => random);
+      bundle.forEach(([question, answer]) => assert.ok(answer >= scale.min && answer <= scale.max, question));
+      const withoutAnswers = bundle.map((card) => new Proxy(card, {
+        get(target, key) {
+          if (key === '1') throw new Error('La barra no necesita la solución');
+          return Reflect.get(target, key);
+        },
+      }));
+      assert.deepEqual(plain(C.numberScale(withoutAnswers, () => random)), plain(scale));
+    }
+  }
+  const tower = cards.find(([question]) => question.includes('Burj Khalifa'));
+  assert.equal(C.numberScale([tower], () => 0).max, 100000);
+  const neurons = cards.find(([, , unit]) => unit === 'neuronas');
+  assert.equal(C.numberScale([neurons], () => 0).max, 1e12);
+});
+
 test('primeros empatados ganan salvo empate total, incluso con ceros y negativos', () => {
   const { C } = loadApp();
   for (const [points, winners] of [[[3, 3, 1], ['A', 'B']], [[0, 0, -1], ['A', 'B']], [[-1, -1, -2], ['A', 'B']], [[0, 0, 0], []], [[-1, -1, -1], []]]) {

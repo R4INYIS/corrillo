@@ -40,6 +40,8 @@ class Regression(unittest.IsolatedAsyncioTestCase):
 
     async def test_reduce_players_and_duplicate_names(self):
         await self.seed('impostor', [''] * 6, {'impostors': 4})
+        await self.page.locator('.setup-players > summary').click()
+        await self.page.get_by_text('Reglas y ajustes', exact=True).click()
         row = self.page.locator('.srow').filter(has=self.page.get_by_text('Número de jugadores', exact=True))
         for _ in range(3):
             await row.get_by_role('button', name='Menos', exact=True).click()
@@ -62,6 +64,18 @@ class Regression(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(hrefs)
         await self.page.get_by_role('button', name='🎲 Al azar', exact=True).click()
         self.assertIn(await self.page.evaluate('location.hash'), hrefs)
+
+    async def test_filters_open_the_matching_mode_and_count_without_saving_on_view(self):
+        await self.page.get_by_text('Encontrar juego para el grupo', exact=True).click()
+        await self.page.get_by_label('Jugadores', exact=True).select_option('8')
+        await self.page.get_by_role('button', name='Pasar el móvil', exact=True).click()
+        await self.page.get_by_role('button', name='Sin escribir', exact=True).click()
+        game = self.page.locator('.gcard').filter(has_text='¿Qué prefieres?')
+        await expect(game).to_contain_text('Voto privado')
+        await game.click()
+        await expect(self.page.get_by_role('button', name='Voto privado', exact=True)).to_have_attribute('aria-pressed', 'true')
+        await expect(self.page.locator('.setup-players > summary')).to_contain_text('8 jugadores')
+        self.assertIsNone(await self.page.evaluate("Corrillo.store.get('cfg:prefieres', null)"))
 
     async def test_filters_survive_menu_navigation_but_reset_on_reload(self):
         await self.page.evaluate("Corrillo.store.set('menu',{players:20,minutes:5,style:'accion'})")
@@ -241,13 +255,14 @@ class Regression(unittest.IsolatedAsyncioTestCase):
 
     async def test_party_can_start_and_skip_all_28_games(self):
         await self.page.goto(URL + '#/j/fiesta')
-        await self.page.get_by_text('Categorías y reglas avanzadas', exact=True).click()
+        await self.page.locator('.setup-categories summary').click()
         await self.page.get_by_role('button', name='Quitar todos', exact=True).click()
         await expect(self.page.get_by_role('button', name='Empezar', exact=True)).to_be_disabled()
         await self.page.get_by_role('button', name='Solo rápidos', exact=True).click()
         self.assertEqual(await self.page.evaluate("Corrillo.store.get('cfg:fiesta').s.cats.length"), 10)
         await self.page.get_by_role('button', name='Todos compatibles', exact=True).click()
         self.assertEqual(await self.page.evaluate("Corrillo.store.get('cfg:fiesta').s.cats.length"), 28)
+        await self.page.get_by_text('Reglas y ajustes', exact=True).click()
         await self.page.get_by_role('button', name='En orden', exact=True).click()
         games = await self.page.evaluate("Corrillo.games.filter(g=>!g.hidden).map(g=>({id:g.id,name:g.name}))")
         await self.page.get_by_role('button', name='Empezar', exact=True).click()

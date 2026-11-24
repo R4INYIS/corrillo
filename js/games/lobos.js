@@ -42,6 +42,14 @@
       if (s.wolves + SPECIAL.filter(([k]) => s[k]).length > n) return 'No hay jugadores suficientes para tantos papeles.';
       return null;
     },
+    preview(s, n) {
+      const specials = SPECIAL.filter(([key]) => s[key]).map(([, role]) => ROLES[role]);
+      const villagers = n - s.wolves - specials.length;
+      return h('details', { class: 'card how' }, h('summary', null, 'Reparto · ' + [s.wolves + (s.wolves === 1 ? ' lobo' : ' lobos'),
+        ...specials.map(([, name]) => name), villagers >= 0 && villagers + (villagers === 1 ? ' aldeano' : ' aldeanos')].filter(Boolean).join(' · ')),
+      h('ul', null, [ROLES.lobo, ...specials, ...(villagers > 0 ? [ROLES.aldeano] : [])].map(([icon, name, power]) =>
+        h('li', null, icon + ' ' + name + ' · ' + power))));
+    },
 
     play(ctx) {
       const P = ctx.players, s = ctx.s, n = P.length;

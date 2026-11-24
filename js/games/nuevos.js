@@ -14,12 +14,15 @@
       { key: 'fingers', label: 'Dedos iniciales', type: 'select', def: 10, options: [[5, '5'], [10, '10']], show: (s) => s.rule === 'dedo' }],
     play(ctx) {
       const rule = () => ({ dedo: 'Empezad con ' + ctx.s.fingers + ' dedos. Si lo has hecho, baja uno. No se registra nada en el móvil.', beber: 'Si lo has hecho, bebe un trago.', nada: 'Si lo has hecho, levanta la mano y cuéntalo.' }[ctx.s.rule]);
+      const rules = [['dedo', 'Dedos'], ['beber', 'Beber'], ['nada', 'Contar historias']].filter(([value]) => C.partySpicy !== false || value !== 'beber');
       (function next() {
         if (ctx.turn()) return;
+        const note = h('p', { class: 'muted' }, rule());
+        const label = h('summary', null, 'Regla: ' + rules.find(([value]) => value === ctx.s.rule)[1]);
+        const picker = h('details', { class: 'how' }, label, h('div', { class: 'chips' }, rules.map(([value, name]) =>
+          btn(name, () => { ctx.s.rule = value; note.textContent = rule(); label.textContent = 'Regla: ' + name; picker.open = false; label.focus(); }, 'small'))));
         ctx.show(h('div', { class: 'center' }, h('div', { class: 'card q' }, h('small', null, 'Yo nunca…'), C.draw('yonunca', C.pool(C.content.yonunca, ctx.s.cats))),
-          h('p', { class: 'muted' }, rule()), h('div', { class: 'chips' }, [['dedo', 'Dedos'], ['beber', 'Beber'], ['nada', 'Contar historias']].filter(([value]) => C.partySpicy !== false || value !== 'beber').map(([value, label]) => btn(label, () => {
-            ctx.s.rule = value; const note = ctx.el.querySelector('.muted'); if (note) note.textContent = rule();
-          }, 'small'))), btn('Siguiente', next, 'primary big')));
+          btn('Siguiente', next, 'primary big'), picker, note));
       })();
     },
   });
@@ -44,10 +47,12 @@
         const cur = t++ % P.length, text = C.draw('cinco', C.pool(C.content.cinco, s.cats));
         const q = () => h('div', { class: 'card q' }, h('small', null, 'Di tres…'), text);
         const verdict = (ok) => { C.commit(); if (ok) pts[cur]++; ctx.progress = { names: P.slice(), points: pts.slice(), unit: ' pts', type: 'competitive', complete: false }; ok ? C.sound.ok() : C.sound.bad(); next(); };
+        const review = (expired) => ctx.show(h('div', { class: 'center' }, h('h2', null, expired ? '¡Tiempo!' : 'Reloj parado'), q(),
+          h('p', { class: 'muted' }, 'El grupo confirma si las tres respuestas valen y llegaron a tiempo.'),
+          h('div', { class: 'row2' }, btn('Llegó a tiempo', () => verdict(true), 'yes big'), btn('No llegó', () => verdict(false), 'no big'))));
         ctx.show(h('div', { class: 'center' }, h('p', { class: 'lead' }, 'Le toca a'), h('h2', { class: 'name' }, P[cur]), btn('Ver la consigna y empezar', () => {
-          const clock = C.clock(ctx, s.secs, () => ctx.show(h('div', { class: 'center' }, h('div', { class: 'big-emoji' }, '⏰'), h('h2', null, '¡Tiempo!'), q(),
-            h('div', { class: 'row2', style: 'width:100%' }, btn('Llegó a tiempo', () => verdict(true), 'yes big'), btn('No llegó', () => verdict(false), 'no big')))));
-          ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, P[cur]), clock.el, q(), btn('¡Dichas las tres!', () => { clock.stop(); verdict(true); }, 'yes big')));
+          const clock = C.clock(ctx, s.secs, () => review(true));
+          ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, P[cur]), clock.el, q(), btn('¡Dichas las tres!', () => { clock.stop(); review(false); }, 'yes big')));
         }, 'primary big')));
       })();
     },
@@ -100,12 +105,12 @@
             ctx.show(h('div', { class: 'center' }, card(), h('h2', null, '✍️ ' + authors.map((j) => P[j]).join(', ')), C.scores(P, points, ' pts'),
               btn(k + 1 < order.length ? 'Siguiente respuesta' : questions >= s.rounds ? 'Ver clasificación' : 'Otra pregunta', following, 'primary big')));
           }
-          if (!voters.length) return award([]);
           if (s.predictions === 'private') {
             const guesses = [];
-            return C.pass(ctx, voters.map((j) => P[j]), (_, j, forward) => ({ noBtn: true, node: h('div', { class: 'stack' }, card(),
-              C.pickGrid(P, (author) => { guesses[j] = author; forward(); })) }), () => award(voters.filter((_, j) => authors.includes(guesses[j]))), { verb: 'Adivinar autor' });
+            return C.pass(ctx, P, (_, j, forward) => ({ noBtn: true, node: h('div', { class: 'stack' }, card(),
+              C.pickGrid(P, (author) => { guesses[j] = author; forward(); })) }), () => award(voters.filter((j) => authors.includes(guesses[j]))), { verb: 'Adivinar autor' });
           }
+          if (!voters.length) return award([]);
           ctx.show(h('div', { class: 'center' }, card(), h('p', { class: 'muted' }, 'Todos dicen un autor antes de revelar. No se puntúa la respuesta propia.'),
             btn('Predicciones cerradas: revelar', () => {
               const hits = new Set();
@@ -129,16 +134,18 @@
       { key: 'interaction', label: 'Predicciones', type: 'select', def: 'private', options: [['private', 'Privadas'], ['public', 'Orales']] }],
     play(ctx) {
       const P = ctx.players, s = ctx.s, pts = P.map(() => 0), total = s.length === 'total' ? s.rounds : s.rounds * P.length;
+      const start = s.length === 'total' && total % P.length !== 0 ? C.rnd(P.length) : 0;
       let t = 0;
       (function next() {
         if (t >= total) return ctx.show(ctx.finish(P, pts, ' pts'));
-        const pro = t++ % P.length, [q, a, b] = C.draw('conocemos', C.pool(C.content.conocemos, s.cats)).split('|');
+        const pro = (start + t++) % P.length, [q, a, b] = C.draw('conocemos', C.pool(C.content.conocemos, s.cats)).split('|');
         const others = P.map((_, i) => i).filter((i) => i !== pro), text = q.replace('{n}', P[pro]);
         const choose = (who, fwd, set) => ({ noBtn: true, node: h('div', { class: 'stack' }, h('div', { class: 'card q' }, h('small', null, who), text),
           h('button', { type: 'button', class: 'opt', onclick: () => { set(0); fwd(); } }, a), h('button', { type: 'button', class: 'opt b', onclick: () => { set(1); fwd(); } }, b)) });
         let truth = 0;
         const guess = [];
         ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, 'Ronda ' + t + ' de ' + total), h('p', { class: 'lead' }, 'Protagonista'), h('h2', { class: 'name' }, P[pro]),
+          h('p', { class: 'muted' }, 'Suma un punto si aciertan al menos ' + Math.ceil(others.length / 2) + ' de ' + others.length + '.'),
           btn('Empezar', () => C.pass(ctx, [P[pro]], (p, i, fwd) => choose('Elige con sinceridad', fwd, (v) => (truth = v)),
             () => s.interaction === 'public' ? oral() : C.pass(ctx, others.map((i) => P[i]), (p, j, fwd) => choose('¿Qué ha elegido ' + P[pro] + '?', fwd, (v) => (guess[j] = v)), result, { verb: 'Apostar' }), { verb: 'Responder en secreto' }), 'primary big')));
 
@@ -173,7 +180,7 @@
      band = centro de la franja objetivo o null; value = posición de la aguja o null; onChange la hace arrastrable; reveal anima la franja. */
   const ZONES = [[15, 2], [9, 3], [3, 4]];            // [semianchura, puntos], de fuera a dentro
   const ondaPts = (d) => (d <= 3 ? 4 : d <= 9 ? 3 : d <= 15 ? 2 : 0);
-  function scale(L, R, band, value, onChange, reveal) {
+  function scale(L, R, band, value, onChange, reveal, guesses = []) {
     const NS = 'http://www.w3.org/2000/svg', CX = 110, CY = 112, RAD = 100;
     const el = (tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
     const pt = (v, r) => { const a = Math.PI * (1 - v / 100); return [CX + r * Math.cos(a), CY - r * Math.sin(a)]; };
@@ -196,6 +203,15 @@
     needle.append(line, el('circle', { cx: CX, cy: CY, r: 9 }));
     const set = (v) => { value = Math.max(0, Math.min(100, Math.round(v * 2) / 2)); needle.setAttribute('transform', 'rotate(' + (value / 100 * 180 - 90) + ' ' + CX + ' ' + CY + ')'); svg.setAttribute('aria-valuenow', value); };
     if (value != null) { svg.append(needle); set(value); }
+    const positions = new Map();
+    guesses.forEach((guess, index) => {
+      const offset = positions.get(guess) || 0;
+      positions.set(guess, offset + 1);
+      const [x, y] = pt(guess, RAD - 12 - offset * 3);
+      const marker = el('text', { x, y, class: 'wl-guess' });
+      marker.textContent = index + 1;
+      svg.append(marker);
+    });
     if (onChange) {
       svg.setAttribute('aria-valuemin', 0); svg.setAttribute('aria-valuemax', 100);
       let drag = false;
@@ -248,7 +264,7 @@
         let [L, R] = deal(), clue = '';
         C.pass(ctx, [P[giver]], () => {
           const inp = h('input', { type: 'text', class: 'textin', maxLength: 40, placeholder: 'Tu pista (una persona, cosa, situación…)', autocomplete: 'off' });
-          const wheel = h('div', null, scale(L, R, target, null));
+          const wheel = h('div', { 'data-secret': '' }, scale(L, R, target, null));
           const swap = btn('🔄 No se me ocurre nada: otra escala', () => { C.skip('onda'); [L, R] = deal(); wheel.replaceChildren(scale(L, R, target, null)); }, 'small');
           return { node: h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Piensa algo que, entre estos dos extremos, caiga justo en el 4. No digas números ni posiciones.'), wheel, inp, swap),
             before: () => (inp.value.trim() ? void (clue = inp.value.trim()) : 'Escribe una pista.') };
@@ -262,8 +278,8 @@
               const earned = guesses.map((value) => ondaPts(Math.abs(value - target))), mean = earned.reduce((sum, value) => sum + value, 0) / earned.length;
               others.forEach((i, j) => points[i] += earned[j]); points[giver] += mean;
               ctx.progress = { names: P.slice(), points: points.map((value) => Math.round(value * 100) / 100), unit: ' pts', type: 'competitive', complete: false };
-              ctx.show(h('div', { class: 'center' }, h('h2', null, 'Franja revelada'), h('div', { class: 'card q' }, '«' + clue + '»'), scale(L, R, target, target, null, true),
-                h('div', { class: 'list' }, others.map((i, j) => h('div', { class: 'item' }, P[i], h('b', null, guesses[j] + ' → +' + earned[j])))),
+              ctx.show(h('div', { class: 'center' }, h('h2', null, 'Franja revelada'), h('div', { class: 'card q' }, '«' + clue + '»'), scale(L, R, target, null, null, true, guesses),
+                h('div', { class: 'list' }, others.map((i, j) => h('div', { class: 'item' }, (j + 1) + '. ' + P[i], h('b', null, guesses[j] + ' → +' + earned[j])))),
                 h('p', { class: 'lead' }, P[giver] + ' recibe la media: +' + C.num(Math.round(mean * 100) / 100)),
                 btn(t >= total ? 'Ver clasificación' : 'Siguiente ronda', next, 'primary big')));
             }, { verb: 'Elegir mi posición' });
@@ -274,6 +290,7 @@
             btn('Destapar la rueda', () => {
               const got = ondaPts(Math.abs(v - target));
               score += got;
+              C.recordOutcome(ctx, ['Grupo'], [score], { type: 'cooperative', unit: ' pts', complete: false });
               got >= 3 ? C.sound.ok() : got ? 0 : C.sound.bad();
               ctx.show(h('div', { class: 'center' }, h('div', { class: 'card q' }, '«' + clue + '»'), scale(L, R, target, v, null, true),
                 h('h2', null, ['Fuera de la franja', '', 'Rozando: +2', 'Muy cerca: +3', '¡En el centro! +4'][got]), h('p', { class: 'lead' }, 'Lleváis ' + score + ' puntos.'),
@@ -297,7 +314,8 @@
       'Si fallan, da otra pista de una sola palabra, y así hasta agotar las pistas.',
       'Acertar a la primera vale el máximo; cada pista extra resta un punto.',
     ],
-    cats: [UNI, { id: 'animales', label: 'Animales' }, { id: 'acciones', label: 'Acciones' }, { id: 'oficios', label: 'Oficios' }, { id: 'objetos', label: 'Objetos' }, { id: 'famosos', label: 'Personajes' }, HOT],
+    cats: [UNI, { id: 'animales', label: 'Animales' }, { id: 'acciones', label: 'Acciones' }, { id: 'oficios', label: 'Oficios' }, { id: 'objetos', label: 'Objetos' }, { id: 'famosos', label: 'Personajes' },
+      { id: 'deporte', label: 'Deporte', optional: true }, { id: 'musica', label: 'Música', optional: true }, HOT],
     settings: [
       { key: 'mode', label: 'Modalidad', type: 'select', def: 'coop', options: [['coop', 'Cooperativo'], ['individual', 'Individual'], ['equipos', 'Equipos']] },
       { key: 'teams', label: 'Equipos de configuraciones anteriores', type: 'toggle', def: false, show: () => false },
@@ -326,12 +344,15 @@
           ctx.show(h('div', { class: 'center' }, h('div', { class: 'card q' }, h('small', null, 'La palabra era'), word), h('h2', null, got ? '+' + got + (got === 1 ? ' punto' : ' puntos') : 'Sin puntos'),
             C.scores(sides, pts, ' pts'), btn(t >= total ? 'Ver clasificación' : 'Siguiente turno', next, 'primary big')));
         };
-        const round = () => { ctx.private = true; ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, P[cur] + ' · pista ' + used + ' de ' + s.max), h('div', { class: 'card word' }, word),
+        const round = () => { const card = h('div', { class: 'card word' }, word); ctx.private = true; ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, P[cur] + ' · pista ' + used + ' de ' + s.max), s.holdReveal ? C.holdSecret(card) : card,
+          h('p', { class: 'lead' }, 'Acertar ahora vale ' + (s.max - used + 1) + (used === s.max ? ' punto' : ' puntos')),
           h('p', { class: 'muted' }, 'Di una sola palabra. No valen gestos ni palabras de la misma familia.'),
           btn('¡Acertada!', () => done(s.max - used + 1), 'yes big'),
           used < s.max ? btn('Han fallado: otra pista', () => { used++; round(); }, 'mid') : btn('No la han adivinado', () => done(0), 'no'))); };
         ctx.show(h('div', { class: 'center' }, h('p', { class: 'lead' }, 'Da las pistas'), h('h2', { class: 'name' }, P[cur]),
-          teams && h('p', { class: 'pill' }, sides[side(cur)] + ' adivina'), h('p', { class: 'muted' }, 'Que solo ' + P[cur] + ' vea la pantalla.'), btn('Ver la palabra', round, 'primary big')));
+          teams && h('p', { class: 'pill' }, teams[side(cur)].members.filter((name) => name !== P[cur]).join(', ') + ' adivina' + (teams[side(cur)].members.length > 2 ? 'n' : '')),
+          teams && t < total && h('p', { class: 'muted small' }, 'Después da pistas ' + P[C.teamTurn(teams, t).player]),
+          h('p', { class: 'muted' }, 'Que solo ' + P[cur] + ' vea la pantalla.'), btn('Ver la palabra', round, 'primary big')));
       })();
     },
   });

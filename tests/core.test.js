@@ -82,6 +82,15 @@ test('los filtros combinan tamaño de grupo, duración y estilo', () => {
   assert.equal(games.some((g) => C.catalog[g.id][1] > 5), false);
 });
 
+test('los filtros de dinámica usan la misma modalidad para todos los requisitos', () => {
+  const { C } = loadApp();
+  const prefer = C.games.find((g) => g.id === 'prefieres');
+  const bomb = C.games.find((g) => g.id === 'bomba');
+  assert.equal(C.matchMode(prefer, { players: 8, intent: ['pass', 'noTyping'] }).values.interaction, 'private');
+  assert.equal(C.matchMode(prefer, { players: 8, intent: ['center', 'pass'] }), null);
+  assert.notEqual(C.matchMode(bomb, { players: 8, intent: ['pass', 'noElimination'] }).id, 'vidas');
+});
+
 test('Fiesta ofrece todo el catálogo sin cambiar automáticamente una selección anterior', () => {
   const { C } = loadApp();
   const g = C.games.find((it) => it.id === 'fiesta');

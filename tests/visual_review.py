@@ -36,7 +36,7 @@ async def main():
             await page.goto(URL + '#/j/fiesta')
             await expect(page.locator('.setup')).to_be_visible()
             await capture('fiesta')
-            await page.get_by_text('Categorías y reglas avanzadas', exact=True).click()
+            await page.locator('.setup-categories summary').click()
             await page.get_by_role('button', name='Todos compatibles', exact=True).scroll_into_view_if_needed()
             await capture('categorias')
             await page.goto(URL + '#/j/prohibidas')

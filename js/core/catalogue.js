@@ -2,7 +2,7 @@
 (function (C) {
   'use strict';
   const { h, btn } = C;
-  C.VERSION = '2026.11.13-auditoria';
+  C.VERSION = '2026.11.24-jugabilidad';
   let identities = null, tagged = null;
   const idMap = () => {
     if (!identities) identities = new Map((C.stableCards || []).flatMap((row) => row.slice(1).map((key) => [key, row[0]])));

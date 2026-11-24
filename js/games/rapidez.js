@@ -2,6 +2,10 @@
 (function (C) {
   const { h, btn } = C;
   const durations = [[30, '30 s'], [60, '60 s'], [90, '90 s'], [120, '2 min']];
+  C.content.charadas.deporte = ['Sacar una tarjeta roja', 'Tirar un penalti', 'Arbitrar un partido', 'Hacer un saque de tenis', 'Saltar con pértiga',
+    'Correr una carrera de relevos', 'Remar en una piragua', 'Escalar una pared', 'Patinar sobre hielo', 'Colgarse de una canasta', 'Nadar a mariposa', 'Parar un gol'];
+  C.content.charadas.musica = ['Tocar el bajo', 'Afilar la voz para una nota alta', 'Dirigir una orquesta', 'Dar un concierto en la calle', 'Tocar los platillos',
+    'Hacer un solo de batería', 'Cantar en un karaoke', 'Pinchar un disco', 'Afinar una guitarra', 'Tocar la armónica', 'Poner un vinilo', 'Llevar el ritmo con palmas'];
 
   /* ---------- La Bomba ---------- */
   C.register({
@@ -49,9 +53,11 @@
       }
       function result(i) {
         booms[i]++; rounds++;
-        ctx.progress = { names: P.slice(), points: booms.map((n) => -n), unit: ' pts', type: 'competitive', complete: false };
+        const points = s.format === 'lives' ? booms.map((n) => Math.max(0, s.lives - n)) : s.format === 'open' ? booms.slice() : booms.map((n) => -n);
+        const unit = s.format === 'lives' ? ' vidas' : s.format === 'open' ? ' 💥' : ' pts';
+        C.recordOutcome(ctx, P, points, { unit, type: s.format === 'open' ? 'activity' : 'competitive', complete: false });
         const finished = s.format === 'explosions' && rounds >= s.explosions || s.format === 'lives' && remaining().length === 1;
-        if (finished) return ctx.show(ctx.finish(P, s.format === 'lives' ? booms.map((n) => Math.max(0, s.lives - n)) : booms.map((n) => -n), s.format === 'lives' ? ' vidas' : ' pts'));
+        if (finished) return ctx.show(ctx.finish(P, points, unit));
         ctx.show(h('div', { class: 'center' }, h('h2', null, 'Le ha explotado a ' + P[i]), C.penalty(P[i]),
           h('div', { class: 'list' }, P.map((name, j) => h('div', { class: 'item' }, name, h('b', null, s.format === 'lives' ? Math.max(0, s.lives - booms[j]) + ' vidas' : booms[j] + ' 💥')))),
           btn('Otra bomba', ready, 'primary big')));
@@ -71,7 +77,8 @@
       'Cuando acaba el tiempo se cuentan los aciertos y le toca al siguiente.',
       'En Cuatro rondas se juega por equipos con el mismo mazo: descripción, una palabra, mímica y sonidos. Cada turno dura 60 segundos; la fase siguiente empieza el equipo posterior al que agotó el mazo.',
     ],
-    cats: [{ id: 'uni', label: '🎓 Universidad' }, { id: 'animales', label: 'Animales' }, { id: 'acciones', label: 'Acciones' }, { id: 'oficios', label: 'Oficios' }, { id: 'objetos', label: 'Objetos' }, { id: 'famosos', label: 'Personajes' }, { id: 'peliculas', label: '🎬 Películas y series' }, { id: 'picante', label: 'Picante', spicy: true }],
+    cats: [{ id: 'uni', label: '🎓 Universidad' }, { id: 'animales', label: 'Animales' }, { id: 'acciones', label: 'Acciones' }, { id: 'oficios', label: 'Oficios' }, { id: 'objetos', label: 'Objetos' }, { id: 'famosos', label: 'Personajes' }, { id: 'peliculas', label: '🎬 Películas y series' },
+      { id: 'deporte', label: 'Deporte', optional: true }, { id: 'musica', label: 'Música', optional: true }, { id: 'picante', label: 'Picante', spicy: true }],
     settings: [
       { key: 'format', label: 'Formato', type: 'select', def: 'classic', options: [['classic', 'Charadas'], ['cuatro', 'Cuatro rondas por equipos']] },
       { key: 'deckSource', label: 'Mazo de Cuatro rondas', type: 'select', def: 'mix', options: [['catalog', 'Catálogo'], ['custom', 'Solo propias y aportaciones'], ['mix', 'Mezclar todo']], show: (s) => s.format === 'cuatro' },
@@ -92,15 +99,14 @@
       window.addEventListener('deviceorientation', tilt);
       ctx.onExit(() => window.removeEventListener('deviceorientation', tilt));
       const rule = { libre: 'Vale describir y hacer gestos, sin decir la palabra.', mimica: 'Solo mímica: ni una palabra.', palabra: 'Cada pista es una única palabra.' }[s.mode];
-      let t = 0, to = null;
-      ctx.onExit(() => clearTimeout(to));
+      let t = 0;
       (function turn() {
         if (t >= total) return ctx.show(ctx.finish(P, pts, ' aciertos'));
         const cur = t % P.length, log = [];
         t++;
         ctx.show(h('div', { class: 'center' }, h('p', { class: 'lead' }, 'Adivina'), h('h2', { class: 'name' }, P[cur]),
           h('p', { class: 'muted' }, 'Ponte el móvil en la frente, también en horizontal si prefieres. ' + rule), btn('¡Listo!', async () => {
-            if (!s.tilt) return count(3);
+            if (!s.tilt) return count();
             const note = h('p', { class: 'warn', role: 'status' });
             try {
               if (!window.DeviceOrientationEvent) throw new Error('Este navegador no ofrece sensores de inclinación.');
@@ -111,16 +117,20 @@
               btn('Calibrar y empezar', () => {
                 if (!orientation) { note.textContent = 'Todavía no hay datos del sensor. Espera un momento o continúa con botones.'; return; }
                 axis = Math.abs(orientation.gamma || 0) > Math.abs(orientation.beta || 0) ? 'gamma' : 'beta';
-                neutral = orientation[axis]; tiltEnabled = Number.isFinite(neutral); count(3);
-              }, 'primary big'), btn('Continuar con botones', () => { tiltEnabled = false; count(3); }, 'small')));
+                neutral = orientation[axis]; tiltEnabled = Number.isFinite(neutral); count();
+              }, 'primary big'), btn('Continuar con botones', () => { tiltEnabled = false; count(); }, 'small')));
           }, 'primary big')));
 
-        function count(n) {
-          if (!ctx.alive) return;
-          if (!n) return go();
-          C.sound.beep(500, 0.1, 'sine', 0.2);
-          ctx.show(h('div', { class: 'word' }, n));
-          to = setTimeout(() => C.run(() => count(n - 1), ctx), 800);
+        function count() {
+          const counter = h('div', { class: 'word', role: 'status' }, '3');
+          const clock = C.clock(ctx, 3, go);
+          let last = 0;
+          clock.silent = true;
+          clock.onTick = (left) => {
+            if (left && left !== last) { last = left; counter.textContent = left; C.sound.beep(500, 0.1, 'sine', 0.2); }
+          };
+          clock.onTick(3);
+          ctx.show(counter);
         }
         function go() {
           ctx.private = true;
@@ -164,7 +174,7 @@
     how: [
       'Quien describe ve una palabra principal y cinco palabras prohibidas.',
       'Debe conseguir que su equipo (o el grupo) la adivine sin decir ninguna de ellas.',
-      'Alguien vigila la pantalla: si se escapa una prohibida, falta y un punto menos.',
+      'Alguien vigila la pantalla: si se escapa una palabra prohibida, marca falta. Solo resta un punto si habéis activado la penalización.',
       'Cuantos más aciertos antes de que acabe el tiempo, mejor.',
     ],
     cats: [{ id: 'uni', label: '🎓 Universidad' }, { id: 'facil', label: 'Fáciles' }, { id: 'media', label: 'Intermedias' }, { id: 'dificil', label: 'Difíciles' }],
@@ -184,17 +194,19 @@
       (function turn() {
         ctx.private = false;
         if (t >= total) return ctx.show(ctx.finish(sides, pts, ' pts', teams));
-        const cur = teams ? C.teamTurn(teams, t).player : t % P.length, tally = { ok: 0, bad: 0, skip: 0 };
+        const cur = teams ? C.teamTurn(teams, t).player : t % P.length, tally = { ok: 0, bad: 0, skip: 0 }, log = [];
         t++;
         ctx.show(h('div', { class: 'center' }, h('p', { class: 'lead' }, 'Describe'), h('h2', { class: 'name' }, P[cur]),
           s.teams && h('p', { class: 'pill' }, sides[side(cur)] + ': ' + P.filter((_, i) => side(i) === side(cur) && i !== cur).join(', ') + ' adivinan'),
-          h('p', { class: 'muted' }, 'Alguien del otro bando vigila la pantalla para cazar las palabras prohibidas.'), btn('Empezar', go, 'primary big')));
+          h('p', { class: 'muted' }, teams ? 'Una persona de otro equipo vigila las palabras prohibidas.' : 'Quien describe marca los aciertos, faltas y pases.'),
+          h('p', { class: 'muted small' }, s.penalty ? 'Cada falta resta un punto.' : 'Las faltas quedan registradas y valen cero puntos.'), btn('Empezar', go, 'primary big')));
 
         function go() {
           ctx.private = true;
           const clock = C.clock(ctx, s.duration, end), card = h('div', { class: 'card tabu' }), pool = C.pool(C.content.prohibidas, s.cats);
-          const draw = () => { const [w, f] = C.draw('prohibidas', pool).split('|'); card.replaceChildren(h('h2', null, w), h('ul', null, f.split(',').map((x) => h('li', null, '🚫 ' + x)))); };
-          const mark = (k) => { tally[k]++; k === 'ok' ? C.sound.ok() : k === 'bad' ? C.sound.bad() : 0; draw(); };
+          let word;
+          const draw = () => { const [w, f] = C.draw('prohibidas', pool).split('|'); word = w; card.replaceChildren(h('h2', null, w), h('ul', null, f.split(',').map((x) => h('li', null, '🚫 ' + x)))); };
+          const mark = (k) => { if (clock.paused) return; tally[k]++; log.push([word, k]); k === 'ok' ? C.sound.ok() : k === 'bad' ? C.sound.bad() : 0; draw(); };
           draw();
           ctx.show(h('div', { class: 'center' }, clock.el, card,
             h('div', { class: 'row2', style: 'width:100%;grid-template-columns:1fr 1fr 1fr' }, btn('Falta', () => mark('bad'), 'no'), btn('Pasar', () => mark('skip'), 'mid'), btn('Acierto', () => mark('ok'), 'yes'))));
@@ -205,7 +217,10 @@
           pts[side(cur)] += got;
           ctx.progress = { names: sides.slice(), points: pts.slice(), unit: ' pts', type: 'competitive', complete: false };
           ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, P[cur]), h('h2', null, (got > 0 ? '+' : '') + got + (Math.abs(got) === 1 ? ' punto' : ' puntos')),
-            h('p', { class: 'lead' }, 'Aciertos: ' + tally.ok + ' · Faltas: ' + tally.bad + ' · Pases: ' + tally.skip), C.scores(sides, pts, ' pts'),
+            h('p', { class: 'lead' }, 'Aciertos: ' + tally.ok + ' · Faltas: ' + tally.bad + ' · Pases: ' + tally.skip),
+            log.length > 0 && h('details', { class: 'how' }, h('summary', null, 'Cartas del turno'), h('div', { class: 'list' },
+              log.map(([word, outcome]) => h('div', { class: 'item' }, h('span', null, word), h('b', null, { ok: 'Acierto', bad: 'Falta', skip: 'Pase' }[outcome]))))),
+            C.scores(sides, pts, ' pts'),
             btn(t >= total ? 'Ver clasificación' : 'Siguiente turno', turn, 'primary big')));
         }
       })();

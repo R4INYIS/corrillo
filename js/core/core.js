@@ -6,6 +6,8 @@
 
   C.groups = [
     ['deduccion', 'Deducción y engaño'],
+    ['cifras', 'Estimar cifras'],
+    ['cultura', 'Preguntas de cultura'],
     ['preguntas', 'Preguntas y decisiones'],
     ['palabras', 'Palabras, rapidez y azar'],
   ];
@@ -296,7 +298,14 @@
           ctx.private = true;
           let c = card(p, i, fwd);
           if (c.nodeType) c = { node: c };
-          if (ctx.s.holdReveal && c.node.classList.contains('secret') && C.holdSecret) c.node = C.holdSecret(c.node);
+          if (ctx.s.holdReveal && C.holdSecret) {
+            if (c.node.matches('.secret, [data-secret]')) c.node = C.holdSecret(c.node);
+            else for (const secret of c.node.querySelectorAll('.secret, [data-secret]')) {
+              const anchor = document.createComment('Carta privada');
+              secret.replaceWith(anchor);
+              anchor.replaceWith(C.holdSecret(secret));
+            }
+          }
           const err = h('p', { class: 'warn' });
           ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, p), c.node, err,
             c.noBtn ? null : btn(last ? opt.lastLabel || 'Ocultar y continuar' : 'Ocultar y pasar el móvil', () => {
@@ -363,17 +372,21 @@
      Con { min, max }: escala lineal de enteros (se usa para los años). Arrastrar = ajuste grueso; − y + = ajuste fino. */
   C.dial = function (o) {
     o = o || {};
-    const lin = o.min != null, MAX = 1e12;
+    const lin = o.linear ?? (o.min != null);
+    const min = o.min ?? 0, max = o.max ?? 1e12, limit = o.limit ?? max;
+    const precision = o.decimals ?? (lin ? 0 : null), factor = Math.pow(10, precision ?? 0);
+    const logMax = Math.log10(max - min + 1);
     let v = o.value == null ? null : o.value;
-    const clamp = (x) => (lin ? Math.max(o.min, Math.min(o.max, x)) : Math.max(0, Math.min(MAX, x)));
+    const clamp = (x) => Math.max(min, Math.min(limit, x));
+    const round = (x) => Math.round(x * factor) / factor;
     function snap(x, sig) {
       x = clamp(x);
       if (x < 100) return Math.round(x);
       const m = Math.pow(10, Math.floor(Math.log10(x)) - (sig - 1));
-      return clamp(Math.round(x / m) * m);
+      return Math.min(max, clamp(Math.round(x / m) * m));
     }
-    const fromP = (p) => (lin ? Math.round(o.min + p * (o.max - o.min)) : snap(Math.pow(10, 12 * p) - 1, 2));
-    const toP = (x) => (lin ? (x - o.min) / (o.max - o.min) : Math.log10(x + 1) / 12);
+    const fromP = (p) => lin ? round(min + p * (max - min)) : snap(min + Math.pow(10, logMax * p) - 1, 2);
+    const toP = (x) => lin ? (Math.min(x, max) - min) / (max - min) : Math.log10(Math.min(x, max) - min + 1) / logMax;
     const stepOf = (x, dir) => {
       if (lin || x < 1000 || (x === 1000 && dir < 0)) return 1;
       const e = Math.floor(Math.log10(x)) - 2;
@@ -383,34 +396,41 @@
     const manualInput = h('input', { type: 'text', inputMode: 'decimal', class: 'textin', placeholder: 'Ej.: 1.234.567', 'aria-label': 'Introducir cifra exacta', autocomplete: 'off' });
     const manualError = h('p', { class: 'warn', role: 'status' });
     const manual = h('div', { class: 'dial-manual stack', hidden: true }, h('label', null, 'Cifra' + (o.unit ? ' en ' + o.unit : ''), manualInput),
-      h('p', { class: 'muted small' }, 'Puedes usar puntos para miles y coma para decimales.'), manualError,
+      h('p', { class: 'muted small' }, limit > max ? 'Puedes introducir una cifra mayor que el tope de la barra.' : 'Puedes usar puntos para miles y coma para decimales.'), manualError,
       btn('Usar esta cifra', () => {
-        const n = C.parseNumber(manualInput.value), min = lin ? o.min : 0, max = lin ? o.max : MAX;
-        if (!Number.isFinite(n) || n < min || n > max || (lin && !Number.isInteger(n))) {
-          manualError.textContent = 'Introduce ' + (lin ? 'un entero' : 'una cifra') + ' entre ' + C.num(min) + ' y ' + C.num(max) + '.'; return;
+        const n = C.parseNumber(manualInput.value);
+        if (!Number.isFinite(n) || n < min || n > limit || (precision != null && round(n) !== n)) {
+          const exact = precision == null ? 'una cifra' : precision ? 'una cifra con hasta ' + precision + ' decimales' : 'un entero';
+          manualError.textContent = 'Introduce ' + exact + ' entre ' + C.num(min) + ' y ' + C.num(limit) + '.'; return;
         }
         v = n; manual.hidden = true; render(); num.focus();
       }, 'small'));
-    const num = h('button', { type: 'button', class: 'dial-num', 'aria-label': 'Introducir cifra con el teclado', onclick: () => {
+    const openManual = () => {
       manual.hidden = !manual.hidden;
       if (!manual.hidden) { manualInput.value = v == null ? '' : C.num(v); manualError.textContent = ''; manualInput.focus(); }
-    } }), words = h('div', { class: 'dial-words' });
+    };
+    const num = h('button', { type: 'button', class: 'dial-num', 'aria-label': 'Introducir cifra con el teclado', onclick: openManual }), words = h('div', { class: 'dial-words' });
     const fill = h('div', { class: 'dial-fill' }), thumb = h('div', { class: 'dial-thumb' });
-    const marks = lin ? [0, 0.25, 0.5, 0.75, 1].map((p) => [p, String(fromP(p))]) : [[0, '0'], [0.25, '1K'], [0.5, '1M'], [0.75, '1B'], [1, '1T']];
-    const track = h('div', { class: 'dial-track', role: 'slider', tabIndex: 0, 'aria-label': 'Tu estimación', 'aria-valuemin': lin ? o.min : 0, 'aria-valuemax': lin ? o.max : MAX }, h('div', { class: 'dial-rail' }, fill),
+    const decadeStep = logMax > 9 ? 3 : logMax > 5 ? 2 : 1;
+    const logLabels = Array.from({ length: Math.ceil(logMax / decadeStep) - 1 }, (_, i) => min + Math.pow(10, (i + 1) * decadeStep))
+      .filter((value) => toP(value) > 0.15 && toP(value) < 0.85);
+    const marks = lin ? [0, 0.25, 0.5, 0.75, 1].map((p) => [p, C.num(fromP(p))]) :
+      [min, ...logLabels, max].map((value) => [toP(value), C.big(value)]);
+    const track = h('div', { class: 'dial-track', role: 'slider', tabIndex: 0, 'aria-label': 'Tu estimación', 'aria-valuemin': min, 'aria-valuemax': max }, h('div', { class: 'dial-rail' }, fill),
       Array.from({ length: lin ? 21 : 37 }, (_, i) => h('i', { class: 'dial-tick' + (i % (lin ? 5 : 3) ? '' : ' major'), style: 'left:' + (i / (lin ? 20 : 36)) * 100 + '%' })), thumb);
     function render() {
       const p = v == null ? 0 : toP(v);
       el.classList.toggle('empty', v == null);
-      num.textContent = v == null ? '?' : lin ? String(v) : C.big(v);
+      num.textContent = v == null ? '?' : lin || v > max ? C.num(v) : C.big(v);
       words.textContent = v == null ? 'Desliza para estimar' : lin ? ' ' : C.bigWords(v) || ' ';
       fill.style.width = thumb.style.left = p * 100 + '%';
-      track.setAttribute('aria-valuenow', v == null ? lin ? o.min : 0 : v);
-      track.setAttribute('aria-valuetext', v == null ? 'Sin estimación. Usa las flechas o desliza para elegir.' : C.num(v) + (o.unit ? ' ' + o.unit : ''));
+      track.setAttribute('aria-valuenow', v == null ? min : Math.min(max, v));
+      track.setAttribute('aria-valuetext', v == null ? 'Sin estimación. Usa las flechas o desliza para elegir.' : C.num(v) + (o.unit ? ' ' + o.unit : '') + (v > max ? ', fuera de la barra' : ''));
     }
     function nudge(dir) {
-      const base = v == null ? (lin ? Math.round((o.min + o.max) / 2) : 0) : v;
-      v = clamp(Math.round(base + dir * stepOf(base, dir)));
+      const base = v == null ? (lin ? round((min + max) / 2) : min) : v;
+      const next = clamp(round(base + dir * stepOf(base, dir)));
+      v = base > max ? next : Math.min(max, next);
       render();
     }
     function hold(dir) {
@@ -430,15 +450,16 @@
     track.addEventListener('keydown', (e) => {
       if (!['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
       e.preventDefault();
-      if (e.key === 'Home' || e.key === 'End') { v = e.key === 'Home' ? lin ? o.min : 0 : lin ? o.max : MAX; render(); }
+      if (e.key === 'Home' || e.key === 'End') { v = e.key === 'Home' ? min : max; render(); }
       else nudge(e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : -1);
     });
 
     const el = h('div', { class: 'dial' },
       h('div', { class: 'dial-read' }, hold(-1), h('div', { class: 'dial-screen' }, num, o.unit && h('div', { class: 'dial-unit' }, o.unit), words), hold(1)),
-      track, h('div', { class: 'dial-scale' }, marks.map(([p, t]) => h('span', { style: 'left:' + p * 100 + '%' }, t))), manual);
+      track, h('div', { class: 'dial-scale' }, marks.map(([p, t]) => h('span', { style: 'left:' + p * 100 + '%' }, t))),
+      o.exact && btn('Escribir cifra exacta', openManual, 'small dial-exact'), manual);
     render();
-    return { el, value: () => v, set: (n) => { if (Number.isFinite(n)) { v = clamp(n); render(); } } };
+    return { el, value: () => v, set: (n) => { if (Number.isFinite(n)) { v = clamp(precision == null ? n : round(n)); render(); } } };
   };
 
   /* Coloca las estimaciones de todos sobre la misma escala, con la respuesta real marcada. */
@@ -446,7 +467,7 @@
      zoom = {min, max, fmt}: tras un instante, la barra se amplía a escala LINEAL en ese tramo para ver las distancias reales. */
   C.plot = function (points, answer, lin, zoom) {
     const pos = (x, l) => Math.max(0, Math.min(1, l ? (x - l.min) / (l.max - l.min || 1) : Math.log10(x + 1) / 12)) * 100;
-    const scaleOf = (l, fmt) => l ? [0, 0.5, 1].map((p) => [p * 100, (fmt || String)(Math.round(l.min + p * (l.max - l.min)))]) : [[0, '0'], [25, '1K'], [50, '1M'], [75, '1B'], [100, '1T']];
+    const scaleOf = (l, fmt) => l ? [0, 0.5, 1].map((p) => [p * 100, (fmt || Math.round)(l.min + p * (l.max - l.min))]) : [[0, '0'], [25, '1K'], [50, '1M'], [75, '1B'], [100, '1T']];
     const ans = h('div', { class: 'plot-ans', style: 'left:' + pos(answer, lin) + '%', 'aria-label': 'Respuesta correcta: ' + C.num(answer) });
     const dots = h('div', { class: 'plot-markers' });
     const drawPoints = (limits) => {
@@ -504,6 +525,10 @@
       if (cfg.s.teams) cfg.s.mode = 'equipos';
       cfg.s.teams = false;
     }
+    if (g.id === 'detallazo' && cfg.s.mode === 'debate') {
+      cfg.s.interaction = 'debate';
+      cfg.s.mode = 'voto';
+    }
     (g.settings || []).forEach((o) => {
       if (o.type === 'step') {
         const mx = Math.max(o.min, typeof o.max === 'function' ? o.max(cfg.players.length, cfg.s) : o.max);
@@ -535,22 +560,36 @@
       const duplicate = keys.findIndex((key, i) => keys.indexOf(key) !== i);
       if (duplicate >= 0) return 'Hay nombres repetidos: ' + names[duplicate] + '. Añade un apellido o un mote.';
     }
-    if (catsOf(g) && !cfg.s.cats.length) return 'Elige al menos una categoría.';
-    if (C.filterCards && C.decks(g, cfg.s).some((deck) => !C.filterCards(deck.pool).length)) return 'No quedan tarjetas con estas categorías y filtros. Activa otras categorías o revisa Datos y preferencias.';
+    if (catsOf(g) && C.usesCategories(g, cfg.s) && !cfg.s.cats.length) return 'Elige al menos una categoría.';
+    if (C.filterCards && C.decks(g, cfg.s).some((deck) => !deck.optional && !C.filterCards(deck.pool).length)) return 'No quedan tarjetas con estas categorías y filtros. Activa otras categorías o revisa Datos y preferencias.';
     if (g.teamBased && (cfg.s.teams || cfg.s.mode === 'equipos' || cfg.s.format === 'cuatro')) {
       const e = C.teamProblem(C.playerNames(g, cfg.players), cfg.s); if (e) return e;
     }
     return (g.validate && g.validate(cfg.s, n)) || null;
   }
+  const playerCount = (players, count) => players.slice(0, count).concat(Array(Math.max(0, count - players.length)).fill(''));
+  C.modeProblem = (g, n, mode, cfg = loadCfg(g)) =>
+    problem(g, C.normalizeCfg(g, { players: Array(n).fill(''), s: { ...cfg.s, ...mode.values } }));
 
   const mount = (...nodes) => { if (C.setupObserver) { C.setupObserver.disconnect(); C.setupObserver = null; } const a = document.getElementById('app'); a.replaceChildren(...nodes); window.scrollTo(0, 0); };
 
-  function setup(g) {
+  function setup(g, preset, requestedPlayers) {
     const cfg = loadCfg(g), max = g.max || 20;
+    if (preset) Object.assign(cfg.s, preset.values);
+    if (requestedPlayers) cfg.players = playerCount(cfg.players, requestedPlayers);
+    C.normalizeCfg(g, cfg);
     const save = () => { C.normalizeCfg(g, cfg); store.set('cfg:' + g.id, Object.assign({ known: (catsOf(g) || []).map((k) => k.id) }, cfg)); };
-    const plist = h('div', { class: 'plist' }), phead = h('div'), sbox = h('div'), history = h('div'), summary = h('p', { class: 'setup-summary', role: 'status' }), msg = h('p', { class: 'warn', role: 'status' });
+    const plist = h('div', { class: 'plist' }), phead = h('div'), primary = h('div', { class: 'card setup-primary' }), sbox = h('div', { class: 'setup-options' });
+    const history = h('div'), summary = h('p', { class: 'setup-summary', role: 'status' }), msg = h('p', { class: 'warn', role: 'status' });
     const go = btn('Empezar', () => { save(); if (!check()) location.hash = '#/j/' + g.id + '/jugar'; }, 'primary big');
     const one = g.playerWord || 'Jugador';
+    const playerTitle = h('summary'), players = h('details', { class: 'card how setup-players' }, playerTitle);
+    const nameSection = g.playersWord || 'jugadores';
+    const shows = (option, s) => !option.show || option.show(s);
+    const focusable = (node, key) => {
+      node.querySelectorAll('button, select, summary').forEach((control, index) => { control.dataset.setupFocus = key + '-' + index; });
+      return node;
+    };
 
     function check() {
       const e = problem(g, cfg);
@@ -558,34 +597,48 @@
       go.disabled = !!e;
       const n = cfg.players.length, s = cfg.s;
       const rounds = s.rounds || 1, minutes = C.catalog[g.id] ? C.catalog[g.id][1] : 10;
-      let workload = g.id === 'conocemos' ? (s.length === 'total' ? rounds : rounds * n) * (s.interaction === 'public' ? 2 : n) + ' elecciones aproximadas' :
-        s.duration ? (s.duration >= 60 ? Math.round(s.duration / 60) + ' min por turno' : s.duration + ' s por turno') : 'Duración orientativa: ' + Math.max(1, Math.round(minutes * n / 4)) + ' min';
-      const roles = [['impostors', 'impostores'], ['spies', 'espías'], ['liars', 'mentirosos'], ['wolves', 'lobos']].filter(([key]) => s[key] != null).map(([key, label]) => s[key] + ' ' + label);
+      const seconds = s.format === 'cuatro' ? 60 : (g.id === 'impostor' && s.timer || g.id === 'espia' || ['charadas', 'prohibidas'].includes(g.id)) ? s.duration : 0;
+      const workload = g.id === 'conocemos' ? (s.length === 'total' ? rounds : rounds * n) * (s.interaction === 'public' ? 2 : n) + ' elecciones aprox.' :
+        seconds ? (seconds % 60 ? seconds + ' s' : (seconds / 60) + ' min') + (['impostor', 'espia'].includes(g.id) ? ' de debate' : ' por turno') :
+          ['impostor', 'espia'].includes(g.id) ? 'Sin reloj' : g.id === 'fiesta' || g.id === 'azar' ? '' : '≈ ' + Math.max(1, Math.round(minutes * n / 4)) + ' min';
       const teams = g.teamBased && (s.teams || s.mode === 'equipos' || s.format === 'cuatro') ? [s.teamCount + ' equipos'] : [];
-      summary.textContent = n + ' participantes · ' + ((g.settings || []).filter((o) => ['mode', 'variant', 'format'].includes(o.key)).map((o) => (o.options.find(([v]) => v === s[o.key]) || [])[1]).filter(Boolean).concat(roles, teams).join(' · ') || 'Configuración del juego') + ' · ' + workload;
+      players.hidden = !!g.hidePlayers || g.id === 'azar' && s.mode !== 'ruleta';
+      const label = n + ' ' + (n === 1 ? g.playerWord ? g.playerWord.toLowerCase() : 'jugador' : nameSection);
+      playerTitle.textContent = g.id === 'azar' ? label + ' para la ruleta' : label + ' · Editar';
+      const mode = (g.settings || []).find((o) => o.type === 'select' && ['mode', 'variant', 'format', 'interaction'].includes(o.key) && shows(o, s));
+      summary.textContent = [!players.hidden && label, mode && (mode.options.find(([value]) => value === s[mode.key]) || [])[1], ...teams, workload].filter(Boolean).join(' · ');
       return e;
     }
     function setCount(n) {
       n = Math.max(0, Math.min(max, n));
-      while (cfg.players.length < n) cfg.players.push('');
-      cfg.players.length = n;
+      cfg.players = playerCount(cfg.players, n);
       changed(true);
     }
     function drawPlayers() {
       const n = cfg.players.length;
-      phead.replaceChildren(h('div', { class: 'srow' }, h('div', { class: 'slabel' }, 'Número de ' + (g.playersWord || 'jugadores')), stepper(n, 0, max, setCount)));
+      phead.replaceChildren(focusable(h('div', { class: 'srow' }, h('div', { class: 'slabel' }, 'Número de ' + nameSection), stepper(n, 0, max, setCount)), 'count'));
       plist.replaceChildren(...cfg.players.map((name, i) =>
         h('div', { class: 'prow' }, h('span', { class: 'pnum' }, i + 1),
           h('input', { type: 'text', maxLength: 16, value: name, placeholder: one + ' ' + (i + 1), autocomplete: 'off', enterKeyHint: 'next', 'aria-label': 'Nombre ' + (i + 1),
             oninput: (e) => { cfg.players[i] = e.target.value; save(); check(); } }),
-          h('button', { type: 'button', class: 'x', 'aria-label': 'Quitar', onclick: () => { cfg.players.splice(i, 1); changed(true); } }, '×'))));
+          h('button', { type: 'button', class: 'x', 'aria-label': 'Quitar', 'data-setup-focus': 'remove-' + i, onclick: () => { cfg.players.splice(i, 1); changed(true); } }, '×'))));
     }
     function drawSettings() {
-      const n = cfg.players.length, s = cfg.s, rows = [], advanced = [];
+      const n = cfg.players.length, s = cfg.s, rows = [], top = [];
       const advancedOpen = !!(sbox.querySelector('.setup-advanced') || {}).open;
+      const categoriesOpen = !!(sbox.querySelector('.setup-categories') || {}).open;
       const teamsOpen = !!(sbox.querySelector('.team-editor') || {}).open;
-      (g.settings || []).forEach((o) => {
-        if (o.show && !o.show(s)) return;
+      const previewOpen = !!(sbox.querySelector('.setup-preview') || {}).open;
+      const settings = (g.settings || []).filter((option) => shows(option, s));
+      const mainKeys = new Set(['variant', 'format', 'interaction']);
+      if (!settings.some((option) => ['variant', 'format'].includes(option.key))) mainKeys.add('mode');
+      if (!settings.some((option) => mainKeys.has(option.key))) {
+        const first = settings.find((option) => !['background', 'holdReveal'].includes(option.key));
+        if (first) mainKeys.add(first.key);
+      }
+      if (g.id === 'bomba') ['fuse', 'visible', 'tick'].forEach((key) => mainKeys.add(key));
+      if (g.id === 'charadas' && s.format === 'cuatro') mainKeys.add('deckSource');
+      settings.forEach((o) => {
         let ctl;
         if (o.type === 'toggle')
           ctl = h('button', { type: 'button', class: 'switch' + (s[o.key] ? ' on' : ''), role: 'switch', 'aria-checked': String(!!s[o.key]), 'aria-label': o.label, onclick: () => { s[o.key] = !s[o.key]; changed(); } }, h('i'));
@@ -594,38 +647,65 @@
           ctl = stepper(s[o.key], o.min, mx, (v) => { s[o.key] = v; changed(); });
         } else
           ctl = h('div', { class: 'chips' }, o.options.map(([v, l]) => h('button', { type: 'button', class: 'chip' + (s[o.key] === v ? ' on' : ''), 'aria-pressed': String(s[o.key] === v), onclick: () => { s[o.key] = v; changed(); } }, l)));
-        (['background', 'holdReveal', 'secretVotes', 'reveal', 'voice', 'hints', 'guess', 'penalty', 'tick', 'tilt'].includes(o.key) ? advanced : rows).push(h('div', { class: 'srow' + (o.type === 'select' ? ' col' : '') }, h('div', null, h('div', { class: 'slabel' }, o.label), o.help && h('div', { class: 'muted small' }, o.help)), ctl));
+        (mainKeys.has(o.key) ? top : rows).push(focusable(h('div', { class: 'srow' + (o.type === 'select' ? ' col' : '') }, h('div', null, h('div', { class: 'slabel' }, o.label), o.help && h('div', { class: 'muted small' }, o.help)), ctl), o.key));
       });
-      if (catsOf(g))
-        advanced.push(h('div', { class: 'srow col' }, h('div', { class: 'slabel' }, g.catsTitle || 'Categorías'),
+      const categoryList = C.usesCategories(g, s) && catsOf(g);
+      const categories = categoryList && focusable(h('details', { class: 'card how setup-categories', open: categoriesOpen },
+        h('summary', null, (g.catsTitle || 'Categorías') + ' (' + s.cats.length + ')'), h('div', { class: 'srow col' },
           g.categoryPresets && h('div', { class: 'chips category-presets' }, g.categoryPresets.map((preset) => btn(preset.label, () => { s.cats = preset.select(s, n); changed(); }, 'small'))),
-          h('div', { class: 'chips' }, catsOf(g).map((c) => {
+          h('div', { class: 'chips' }, categoryList.map((c) => {
             const on = s.cats.includes(c.id);
+            const pool = g.id === 'fiesta' ? [] : C.decks(g, { ...s, cats: [c.id] }).flatMap((deck) => C.filterCards(deck.pool));
+            const count = new Set(pool.map(C.cardId)).size;
             return h('button', { type: 'button', class: 'chip' + (on ? ' on' : '') + (c.spicy ? ' spicy' : ''), 'aria-pressed': String(on),
-              onclick: () => { s.cats = on ? s.cats.filter((x) => x !== c.id) : s.cats.concat(c.id); changed(); } }, c.label + (c.spicy ? ' 🌶️ +18' : ''));
-          }))));
-      if (g.presets) rows.unshift(h('div', { class: 'chips' }, g.presets.map((preset) => btn(preset.label, () => { Object.assign(s, preset.settings); changed(); }, 'small'))));
-      if (g.teamBased && (s.teams || s.mode === 'equipos' || s.format === 'cuatro')) { const editor = C.teamEditor(C.playerNames(g, cfg.players), s, () => changed()); editor.classList.add('team-editor'); editor.open = teamsOpen; rows.push(editor); }
-      sbox.replaceChildren(...rows, h('details', { class: 'how setup-advanced', open: advancedOpen }, h('summary', null, 'Categorías y reglas avanzadas'), advanced));
-      if (g.preview) sbox.append(g.preview(s, n));
+              onclick: () => { s.cats = on ? s.cats.filter((x) => x !== c.id) : s.cats.concat(c.id); changed(); } },
+              c.label + (c.spicy ? ' 🌶️ +18' : ''), g.id !== 'fiesta' && h('span', { class: 'category-count', 'aria-label': count + ' tarjetas disponibles' }, count));
+          })))), 'cats');
+      if (g.presets) top.unshift(focusable(h('div', { class: 'chips' }, g.presets.map((preset) => btn(preset.label, () => { Object.assign(s, preset.settings); changed(); }, 'small'))), 'preset'));
+      let editor = null;
+      if (g.teamBased && (s.teams || s.mode === 'equipos' || s.format === 'cuatro')) {
+        editor = focusable(C.teamEditor(C.playerNames(g, cfg.players), s, () => changed()), 'team');
+        editor.classList.add('team-editor', 'card'); editor.open = teamsOpen;
+      }
+      primary.replaceChildren(...top);
+      primary.hidden = !top.length;
+      const preview = g.preview && g.preview(s, n);
+      if (preview && preview.tagName === 'DETAILS') {
+        preview.classList.add('setup-preview');
+        preview.open = previewOpen;
+      }
+      sbox.replaceChildren();
+      add(sbox, [categories, editor, preview, rows.length > 0 && h('details', { class: 'card how setup-advanced', open: advancedOpen },
+        h('summary', null, 'Reglas y ajustes'), h('div', { class: 'settings-list' }, rows))]);
       const decks = C.decks(g, s);
-      history.replaceChildren(...(decks.length ? [h('details', { class: 'card how' }, h('summary', null, 'Tarjetas disponibles'),
-        decks.map((d) => h('p', { class: 'muted small', 'data-deck': d.key }, d.repeat ? 'Las escalas pueden repetirse entre partidas.' : d.label + ': quedan ' + C.unplayed(d.key, d.pool) + ' de ' + C.unique(d.pool).length + ' sin jugar.')),
+      const historyOpen = !!(history.querySelector('details') || {}).open;
+      history.replaceChildren(...(decks.length ? [h('details', { class: 'card how', open: historyOpen }, h('summary', null, 'Tarjetas disponibles'),
+        decks.map((d) => {
+          const deck = C.filterCards(d.pool);
+          return h('p', { class: 'muted small', 'data-deck': d.key }, d.repeat ? deck.length + ' escalas que pueden volver a salir.' : d.label + ' · quedan ' + C.unplayed(d.key, deck) + ' de ' + new Set(deck.map(C.cardId)).size + ' sin jugar.');
+        }),
         decks.some((d) => !d.repeat) && btn('Reiniciar historial de este juego', async () => {
           if (await C.confirm('Las tarjetas de este juego podrán volver a salir. ¿Reiniciar su historial?', 'Reiniciar', 'Cancelar')) { decks.forEach((d) => C.forget(d.key)); drawSettings(); }
         }, 'small'))] : []));
     }
     function changed(players) {
+      const key = document.activeElement?.dataset.setupFocus;
       save();
       if (players) drawPlayers();
       drawSettings();
       check();
+      if (key) {
+        const current = document.querySelector('[data-setup-focus="' + key + '"]');
+        if (current && !current.disabled) current.focus({ preventScroll: true });
+        else if (current) current.parentElement.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+      }
     }
 
     const favs = () => store.get('fav', []);
     const star = h('button', { type: 'button', class: 'icon', 'aria-label': 'Favorito', onclick: () => { const f = favs(); store.set('fav', f.includes(g.id) ? f.filter((x) => x !== g.id) : f.concat(g.id)); star.textContent = favs().includes(g.id) ? '★' : '☆'; } }, favs().includes(g.id) ? '★' : '☆');
     const last = store.get('last', null);
     const copyBtn = last && last.length && !g.hidePlayers ? btn('Usar los de la última partida (' + last.length + ')', () => { cfg.players = last.slice(0, max); changed(true); }, 'small') : null;
+    add(players, [phead, plist, h('div', { class: 'chips' }, btn('+ Añadir', () => setCount(cfg.players.length + 1), 'small'), copyBtn), C.groupControls && C.groupControls(g, cfg, changed)]);
     let customBox = null;
     if (g.custom) {
       const kinds = g.custom.dual ? ['verdad', 'reto'] : [''];
@@ -649,18 +729,15 @@
     if (g.custom && C.customEditor) customBox = C.customEditor(g, cfg, changed);
     drawPlayers();
     drawSettings();
-    save();
+    if (!preset && !requestedPlayers) save();
     check();
     document.title = g.name + ' · ' + C.NAME;
     mount(h('div', { class: 'setup', style: '--c:' + g.color },
       h('header', { class: 'top' }, h('a', { class: 'icon', href: '#/', 'aria-label': 'Volver al menú' }, '←'), h('span', { class: 'ttl' }, 'Preparar partida'), star),
       h('main', { class: 'wrap' },
-        h('div', { class: 'hero' }, h('div', { class: 'blob' }, g.emoji), h('h1', null, g.name), h('p', { class: 'muted' }, g.tag), h('p', { class: 'muted small' }, 'Grupo recomendado: ' + C.recommended(g) + '.')),
-        h('details', { class: 'card how' }, h('summary', null, 'Cómo se juega'), h('ol', null, g.how.map((t) => h('li', null, t)))),
-        g.hidePlayers ? null : h('section', { class: 'card' }, h('h3', null, g.playersTitle || 'Jugadores'), phead, plist,
-          cfg.players.length < max ? null : h('p', { class: 'muted small' }, 'Máximo ' + max + '.'),
-          h('div', { class: 'chips' }, btn('+ Añadir', () => setCount(cfg.players.length + 1), 'small'), copyBtn), C.groupControls && C.groupControls(g, cfg, changed)),
-        (g.settings || catsOf(g)) ? h('section', { class: 'card' }, h('h3', null, 'Ajustes'), sbox) : null, customBox, history),
+        h('div', { class: 'hero' }, h('div', { class: 'blob', 'aria-hidden': 'true' }, g.emoji), h('div', null, h('h1', null, g.name), h('p', { class: 'muted' }, g.tag))),
+        primary, players, sbox, h('details', { class: 'card how' }, h('summary', null, 'Cómo se juega'), h('ol', null, g.how.map((t) => h('li', null, t)))),
+        customBox, history),
       h('div', { class: 'bar' }, h('div', { class: 'wrap' }, summary, msg, go))));
     const footer = document.querySelector('.setup .bar'), main = document.querySelector('.setup main');
     if (window.ResizeObserver) {
@@ -745,6 +822,9 @@
         const options = teams && !Array.isArray(teams) && typeof teams === 'object' ? teams : { teams: Array.isArray(teams) ? teams : teams ? C.teamsOf(this.players, this.s) : null };
         options.unit = unit;
         const rank = C.recordOutcome(this, names, pts, options);
+      if (options.type === 'solo') return h('div', { class: 'center' }, h('h2', null, names[0]),
+        h('p', { class: 'lead' }, pts[0] + ' de ' + options.total + ' aciertos'),
+        C.shareBtn(this.game.name, [names[0], pts[0] + ' de ' + options.total + ' aciertos'], this.game.color), this.endBar());
         return h('div', { class: 'center' }, h('h2', null, options.type === 'cooperative' ? 'Resultado del grupo' : rank.tied ? 'Empate total' : rank.winners.join(' y ') + (rank.winners.length > 1 ? ' ganan' : ' gana')),
           h('p', { class: 'muted' }, options.type === 'cooperative' ? 'Puntuación conjunta · sin victoria individual' : rank.tied ? 'Todos habéis acabado con la misma puntuación.' : 'Clasificación final'), C.scores(names, pts, unit),
           options.type !== 'cooperative' && rank.losers.length > 0 && C.penalty(pick(rank.losers)),
@@ -790,42 +870,55 @@
     }
     if (party) {
       if (party.format !== 'full' && ['cinco', 'invento', 'charadas', 'prohibidas', 'contrasena', 'onda', 'apuesto'].includes(g.id)) cfg.s.rounds = 1;
-      const minimal = party.phone === 'minimal' || party.interaction === 'public';
+      const minimal = party.interaction === 'public' || party.phone === 'minimal' && party.interaction !== 'private';
       if (minimal) {
         if (['impostor', 'espia'].includes(g.id)) cfg.s.tracking = 'deal';
         if ('secretVotes' in cfg.s) cfg.s.secretVotes = false;
         if (['probable', 'diez'].includes(g.id)) cfg.s.mode = 'oral';
-        if (['prefieres', 'detallazo', 'conocemos', 'aojo', 'precio'].includes(g.id)) cfg.s.interaction = 'public';
+        if (['prefieres', 'detallazo', 'conocemos', 'aojo', 'precio'].includes(g.id) && cfg.s.interaction !== 'debate') cfg.s.interaction = g.id === 'aojo' ? 'oral' : 'public';
+        if (g.id === 'mentiroso') cfg.s.mode = 'oral';
+        if (g.id === 'ranking' && cfg.s.mode === 'private') cfg.s.mode = 'consensus';
+        if (g.id === 'quienlodijo') cfg.s.predictions = 'public';
       } else if (party.interaction === 'private') {
         if (['prefieres', 'detallazo', 'conocemos', 'aojo', 'precio'].includes(g.id)) cfg.s.interaction = 'private';
         if (g.id === 'probable') cfg.s.mode = 'voto';
         if (g.id === 'diez') cfg.s.mode = 'nota';
+        if (g.id === 'mentiroso') cfg.s.mode = 'escrito';
+        if (g.id === 'ranking') cfg.s.mode = 'private';
+        if (g.id === 'quienlodijo') cfg.s.predictions = 'private';
+        if ('secretVotes' in cfg.s) cfg.s.secretVotes = true;
       }
     }
     return cfg.s;
   };
-  C.canPlay = (g, n, spicy) => !!g && !problem(g, { players: Array(n).fill(''), s: C.partySettings(g, n, spicy) });
+  C.canPlay = (g, n, spicy, party) => !!g && !problem(g, { players: Array(n).fill(''), s: C.partySettings(g, n, spicy, party) });
   C.sub = function (ctx, g, limit, done) {
-    let n = 0, active = true;
+    let n = 0, active = true, ended = false;
     const cleanup = new Set();
     const activity = () => g.party && g.id !== 'cinco' && !(g.id === 'quienlodijo' && sub.s.competitive) && !(g.id === 'bomba' && sub.s.format !== 'open');
-    function leave(commit) {
+    function leave(finished) {
       if (!active) return false;
       active = sub.alive = false;
       cleanup.forEach((f) => { try { f(); } catch (e) {} });
       cleanup.clear(); unhook(); ctx.setTools();
       if (ctx.cover) ctx.cover.hidden = true;
       ctx.el.inert = false; ctx.el.removeAttribute('aria-hidden'); ctx.paused = false;
-      if (ctx.partyLog) ctx.partyLog.push({ game: g.name, id: g.id, complete: commit && (!sub.progress || sub.resultRecorded || activity()), progress: sub.progress });
+      const complete = ended || sub.resultRecorded || finished && (activity() || g.id === 'azar');
+      const status = complete ? 'complete' : sub.progress || n > 1 ? 'partial' : 'skipped';
+      if (ctx.partyLog) ctx.partyLog.push({ game: g.name, id: g.id, status, complete, progress: sub.progress });
       try { speechSynthesis.cancel(); } catch (ignored) {}
-      commit ? C.commit() : C.discard();
+      complete ? C.commit() : C.discard();
       return true;
     }
     const advance = (commit) => { if (leave(commit)) done(); };
     const sub = Object.assign(Object.create(ctx), {
       game: g, alive: true, private: false, resultRecorded: false, progress: null, s: C.partySettings(g, ctx.players.length, ctx.s.spicy, ctx.s),
       onExit: (f) => { cleanup.add(f); return () => cleanup.delete(f); },
-      turn: () => (!active || (ctx.s.format !== 'full' && activity() && ++n > limit ? (advance(true), true) : false)),
+      turn: () => {
+        if (!active) return true;
+        if (activity() && ++n > limit && ctx.s.format !== 'full') { advance(true); return true; }
+        return false;
+      },
       again: () => { if (leave(true)) C.sub(ctx, g, limit, done); },
       show(...nodes) { if (active && ctx.alive) ctx.show.call(sub, ...nodes); },
     });
@@ -833,10 +926,21 @@
     if (['cinco', 'invento', 'charadas'].includes(g.id)) {
       ctx.partyCursor = ctx.partyCursor || {};
       const offset = (ctx.partyCursor[g.id] || 0) % ctx.players.length;
-      sub.players = ctx.players.slice(offset).concat(ctx.players.slice(0, offset)); ctx.partyCursor[g.id] = offset + 1;
+      const rotate = (items) => items.slice(offset).concat(items.slice(0, offset));
+      sub.players = rotate(ctx.players); ctx.partyCursor[g.id] = offset + 1;
+      if (g.id === 'charadas' && sub.s.format === 'cuatro') {
+        const map = [];
+        C.teamsOf(ctx.players, sub.s).forEach((team, side) => team.indices.forEach((index) => { map[index] = side; }));
+        sub.s.teamMap = rotate(map);
+      }
     }
-    sub.endBar = () => (C.commit(), h('div', { class: 'stack endbar' }, btn('Siguiente juego', () => advance(true), 'primary big'), h('div', { class: 'row2' }, btn('Repetir', sub.again), btn('Terminar fiesta', () => { if (leave(true)) ctx.endParty(); }))));
-    ctx.setTools(activity() && btn('Actividad terminada', () => advance(true), 'small'), btn('Saltar al siguiente juego', () => advance(false), 'small'), btn('Terminar fiesta', () => { if (leave(false)) ctx.endParty(); }, 'small'));
+    sub.endBar = () => {
+      ended = true;
+      C.commit();
+      return h('div', { class: 'stack endbar' }, btn('Siguiente juego', () => advance(true), 'primary big'),
+        h('div', { class: 'row2' }, btn('Repetir', sub.again), btn('Terminar fiesta', () => { if (leave(true)) ctx.endParty(); })));
+    };
+    ctx.setTools((activity() || g.id === 'azar') && btn('Actividad terminada', () => advance(true), 'small'), btn('Saltar al siguiente juego', () => advance(false), 'small'), btn('Terminar fiesta', () => { if (leave(false)) ctx.endParty(); }, 'small'));
     ctx.setTitle('🎉 ' + g.emoji + ' ' + g.name, g.color);
     C.currentContext = sub;
     C.run(() => g.play(sub), sub);
@@ -844,22 +948,31 @@
 
   /* ---------- Menú principal ---------- */
   const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  const menuState = { players: 0, minutes: 0, style: '', intent: '', q: '', group: 'all' };
-  const gcard = (g) => h('a', { class: 'gcard', href: '#/j/' + g.id, style: '--c:' + g.color },
+  const menuState = { players: 0, minutes: 0, style: '', intent: [], q: '', group: 'all' };
+  const groupOf = (g) => ['cifras', 'cultura'].includes(C.catalog[g.id][0]) ? C.catalog[g.id][0] : g.group;
+  const gcard = (g, href, mode) => h('a', { class: 'gcard', href, style: '--c:' + g.color },
     h('span', { class: 'gemoji' }, g.emoji), h('strong', null, g.name), h('span', { class: 'gtag' }, g.tag),
     h('span', { class: 'gnum' }, g.badge || '👥 ' + g.min + '–' + (g.max || 20)),
-    h('span', { class: 'gmeta' }, '≈ ' + C.catalog[g.id][1] + ' min · ideal: ' + C.recommended(g)));
+    h('span', { class: 'gmeta' }, mode ? mode.label : '≈ ' + C.catalog[g.id][1] + ' min · ideal: ' + C.recommended(g)));
   function menu() {
     let q = menuState.q, grp = menuState.group;
     const filters = menuState, controls = [];
     const list = h('div'), chips = h('div', { class: 'chips scroll' });
     const count = h('p', { class: 'result-count', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
     const games = C.games.filter((g) => !g.hidden), byId = (ids) => ids.map((id) => games.find((g) => g.id === id)).filter(Boolean);
-    const matches = (g) => C.matches(g, filters) && (grp === 'all' || g.group === grp) && (!q.trim() || norm(g.name + ' ' + g.tag + ' ' + (g.search || '')).includes(norm(q.trim())));
-    const random = btn('🎲 Al azar', () => { const eligible = games.filter(matches); if (eligible.length) location.hash = '#/j/' + pick(eligible).id; }, 'small');
+    let eligible = new Map();
+    const hasFilters = () => filters.players || filters.minutes || filters.style || filters.intent.length;
+    const modeLink = (game) => {
+      const base = '#/j/' + game.id;
+      if (!hasFilters()) return base;
+      const params = new URLSearchParams({ modo: eligible.get(game).id });
+      if (filters.players) params.set('jugadores', filters.players);
+      return base + '?' + params;
+    };
+    const random = btn('🎲 Al azar', () => { if (eligible.size) location.hash = modeLink(pick([...eligible.keys()])); }, 'small');
     const query = h('input', { type: 'search', class: 'search', value: q, placeholder: 'Buscar juego…', 'aria-label': 'Buscar juego', oninput: (e) => { q = menuState.q = e.target.value; draw(); } });
     function reset() {
-      Object.assign(menuState, { players: 0, minutes: 0, style: '', intent: '', q: '', group: 'all' });
+      Object.assign(menuState, { players: 0, minutes: 0, style: '', intent: [], q: '', group: 'all' });
       q = ''; grp = 'all'; query.value = '';
       controls.forEach(([key, el]) => (el.value = String(filters[key])));
       draw(); query.focus({ preventScroll: true });
@@ -867,28 +980,38 @@
     const clear = btn('Limpiar búsqueda y filtros', reset, 'small');
     const select = (label, key, options) => {
       const el = h('select', {
-        'aria-label': label, onchange: (e) => { filters[key] = ['style', 'intent'].includes(key) ? e.target.value : Number(e.target.value); draw(); },
+        'aria-label': label, onchange: (e) => { filters[key] = key === 'style' ? e.target.value : Number(e.target.value); draw(); },
       }, options.map(([value, text]) => h('option', { value, selected: filters[key] === value }, text)));
       controls.push([key, el]);
       return h('label', { class: 'filter' }, h('span', null, label), el);
     };
     const groups = [['all', 'Todos']].concat(C.groups).map(([id, label]) => [id,
       h('button', { type: 'button', class: 'chip', onclick: () => { grp = menuState.group = id; draw(); } }, label)]);
+    const intents = Object.entries(C.intents).map(([key, label]) => [key,
+      h('button', { type: 'button', class: 'chip', onclick: () => {
+        filters.intent = filters.intent.includes(key) ? filters.intent.filter((tag) => tag !== key) : filters.intent.concat(key);
+        draw();
+      } }, label)]);
     chips.append(...groups.map(([, node]) => node));
     function draw() {
       groups.forEach(([id, node]) => { node.classList.toggle('on', grp === id); node.setAttribute('aria-pressed', String(grp === id)); });
-      const found = games.filter(matches).length;
+      intents.forEach(([id, node]) => { const on = filters.intent.includes(id); node.classList.toggle('on', on); node.setAttribute('aria-pressed', String(on)); });
+      eligible = new Map(games.filter((g) => (grp === 'all' || groupOf(g) === grp) &&
+        (!q.trim() || norm([g.name, g.tag, g.search || '', ...C.gameModes(g).map((mode) => mode.label)].join(' ')).includes(norm(q.trim()))))
+        .map((g) => [g, C.matchMode(g, filters)]).filter(([, mode]) => mode));
+      const found = eligible.size;
       random.disabled = !found;
       count.textContent = found + (found === 1 ? ' juego disponible' : ' juegos disponibles');
-      clear.hidden = !q && grp === 'all' && !filters.players && !filters.minutes && !filters.style && !filters.intent;
+      clear.hidden = !q && grp === 'all' && !hasFilters();
       const out = [];
-      const section = (label, gs) => gs.length && out.push(h('h2', { class: 'gtitle' }, label), h('div', { class: 'grid' }, gs.map(gcard)));
+      const section = (label, gs) => gs.length && out.push(h('h2', { class: 'gtitle' }, label),
+        h('div', { class: 'grid' }, gs.map((g) => gcard(g, modeLink(g), hasFilters() ? eligible.get(g) : null))));
       if (!q && grp === 'all') {
-        const personal = byId(C.unique(store.get('fav', []).concat(store.get('recent', [])))).filter(matches);
-        if (personal.length) out.push(h('div', { class: 'personal-games', 'aria-label': 'Favoritos y recientes' }, personal.map((g) => h('a', { class: 'btn small', href: '#/j/' + g.id }, g.emoji + ' ' + g.name))));
+        const personal = byId(C.unique(store.get('fav', []).concat(store.get('recent', [])))).filter((g) => eligible.has(g));
+        if (personal.length) out.push(h('div', { class: 'personal-games', 'aria-label': 'Favoritos y recientes' }, personal.map((g) => h('a', { class: 'btn small', href: modeLink(g) }, g.emoji + ' ' + g.name))));
       }
       C.groups.forEach(([id, label]) => {
-        if (grp === 'all' || grp === id) section(label, games.filter((g) => g.group === id && matches(g)));
+        if (grp === 'all' || grp === id) section(label, [...eligible.keys()].filter((g) => groupOf(g) === id));
       });
       list.replaceChildren(...(out.length ? out : [h('div', { class: 'card empty-results center' }, h('div', { class: 'big-emoji', 'aria-hidden': 'true' }, '🔎'),
         h('h2', null, 'Ningún juego coincide'), h('p', { class: 'muted' }, 'Prueba otra búsqueda o limpia los filtros para volver a elegir.'), btn('Mostrar todos los juegos', reset, 'primary'))]));
@@ -904,13 +1027,12 @@
           random,
           h('a', { class: 'btn small', href: '#/marcador' }, '🏆 Marcador'), h('a', { class: 'btn small', href: '#/castigos' }, '😈 Castigos')),
         query,
-        h('details', { class: 'card menu-filters', open: !!(filters.players || filters.minutes || filters.style || filters.intent) }, h('summary', null, 'Encontrar juego para el grupo'),
+        h('details', { class: 'card menu-filters', open: !!hasFilters() }, h('summary', null, 'Encontrar juego para el grupo'),
           select('Jugadores', 'players', [[0, 'Cualquier grupo']].concat(Array.from({ length: 20 }, (_, i) => [i + 1, String(i + 1)]))),
           select('Duración aproximada', 'minutes', [[0, 'Cualquier duración'], [5, 'Hasta 5 min'], [15, 'Hasta 15 min'], [30, 'Hasta 30 min']]),
           select('Estilo', 'style', [['', 'Cualquier estilo']].concat(Object.entries(C.styles))),
-          select('Dinámica', 'intent', [['', 'Cualquier dinámica']].concat(Object.entries(C.intents))),
-          h('p', { class: 'muted small' }, 'Las etiquetas indican modalidades disponibles. Elige esa modalidad al preparar la partida; los filtros no cambian tus ajustes.'),
-          h('p', { class: 'muted small' }, 'Tiempos orientativos para una partida breve con cuatro personas. Al azar también respeta estos filtros.')),
+          h('div', { class: 'filter' }, h('span', null, 'Dinámicas'), h('div', { class: 'chips' }, intents.map(([, button]) => button))),
+          h('p', { class: 'muted small' }, 'Combina varias dinámicas y abre el juego con la modalidad que coincide. Los tiempos son orientativos para cuatro personas.')),
         chips, h('div', { class: 'results-head' }, count, clear), list,
         h('div', { class: 'muted small center foot' }, offlinePanel(), 'Cada juego guarda sus propios jugadores y ajustes en este dispositivo.',
           h('a', { href: '#/datos' }, 'Copias de seguridad'), h('a', { href: '#/creditos' }, 'Créditos de las fotos')))));
@@ -959,7 +1081,7 @@
 
   /* ---------- Rutas: #/  ·  #/j/<id>  ·  #/j/<id>/jugar  ·  #/marcador  ·  #/castigos  ·  #/creditos ---------- */
   function route() {
-    const m = location.hash.match(/^#\/j\/([\w-]+)(\/jugar)?$/);
+    const m = location.hash.match(/^#\/j\/([\w-]+)(\/jugar)?(?:\?([^#]*))?$/);
     const g = m && C.games.find((x) => x.id === m[1]);
     if (session) {
       if (g === session.g && m[2]) return;
@@ -977,7 +1099,13 @@
       if (problem(g, loadCfg(g))) { location.replace('#/j/' + g.id); return; }
       return play(g);
     }
-    if (g) return setup(g);
+    if (g) {
+      const params = new URLSearchParams(m[3]);
+      const preset = C.gameModes(g).find((mode) => mode.id === params.get('modo'));
+      const count = Number(params.get('jugadores'));
+      const requested = preset && Number.isInteger(count) && count > 0 && count <= (g.max || 20) ? count : 0;
+      return setup(g, preset, requested);
+    }
     if (location.hash === '#/marcador') return scoreboard();
     if (location.hash === '#/castigos') return penalties();
     if (location.hash === '#/creditos') return credits();

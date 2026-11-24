@@ -38,8 +38,15 @@
       }
       function results() {
         ctx.private = false;
+        const comparison = s.mode === 'private' && P.length > 1 ? deck.map((text, index) => {
+          const places = rankings.map((rows) => rows.indexOf(text) + 1);
+          return { text, places, spread: Math.max(...places) - Math.min(...places), index };
+        }).sort((a, b) => b.spread - a.spread || a.index - b.index) : null;
         ctx.show(h('div', { class: 'center' }, h('h2', null, 'Vuestros rankings'),
-          rankings.map((rows, i) => h('div', { class: 'card' }, h('h3', null, s.mode === 'consensus' ? 'Consenso del grupo' : P[i]), h('ol', null, rows.map((text) => h('li', null, text))))),
+          comparison && h('p', { class: 'lead' }, comparison[0].spread ? 'Mayor desacuerdo · ' + comparison[0].text : 'Habéis colocado todo en el mismo orden'),
+          comparison ? comparison.map(({ text, places }) => h('div', { class: 'card' }, h('h3', null, text),
+            h('p', null, P.map((name, index) => places[index] + '. ' + name).join(' · ')))) :
+            rankings.map((rows, i) => h('div', { class: 'card' }, h('h3', null, s.mode === 'consensus' ? 'Consenso del grupo' : P[i]), h('ol', null, rows.map((text) => h('li', null, text))))),
           C.shareBtn('Ranking a ciegas', rankings.flatMap((rows, i) => [s.mode === 'consensus' ? 'Grupo' : P[i]].concat(rows.map((text, j) => (j + 1) + '. ' + text))), '#ff9a3d'), ctx.endBar()));
       }
       if (s.mode === 'private') return C.pass(ctx, P, (_, i, forward) => ({ node: ranking(i, forward), noBtn: true }), results, { verb: 'Hacer mi ranking' });
@@ -122,20 +129,41 @@
     const P = ctx.players, s = ctx.s, teams = C.teamsOf(P, s), points = teams.map(() => 0), turns = teams.map(() => 0);
     const extra = h('textarea', { class: 'textin', rows: 4, placeholder: 'Una palabra o frase por línea', 'aria-label': 'Aportaciones de esta partida' });
     const error = h('p', { class: 'warn', role: 'status' });
+    const count = h('p', { class: 'muted', role: 'status' });
     const save = h('input', { type: 'checkbox', 'aria-label': 'Guardar también las aportaciones en el dispositivo' });
     const phases = ['Descripción libre, sin decir la palabra ni su familia.', 'Una única palabra como pista.', 'Solo mímica: sin palabras ni sonidos.', 'Solo sonidos: sin palabras ni gestos.'];
     let deck = [], pending = [], phase = 0, side = s.startTeam ? s.startTeam - 1 : C.rnd(teams.length);
+    let includeCatalog = false;
+    const additions = () => C.unique(extra.value.split('\n').map((line) => line.trim()).filter(Boolean));
+    const available = () => {
+      const categories = s.cats.filter((id) => id !== 'custom');
+      const fallback = ctx.game.cats.filter((category) => !category.spicy).map((category) => category.id);
+      const catalog = includeCatalog ? C.pool(C.content.charadas, categories.length ? categories : fallback) : [];
+      return C.filterCards(C.unique(C.cuatroPool(s).concat(catalog, additions())));
+    };
+    const availableCount = (pool) => new Set(pool.map(C.cardId)).size;
+    const fill = btn('Completar con el catálogo', () => { includeCatalog = true; updateCount(); }, 'small');
+    function updateCount() {
+      const usable = availableCount(available());
+      count.textContent = 'Disponibles ' + Math.min(s.deckSize, usable) + ' de ' + s.deckSize + ' cartas para este mazo.';
+      fill.hidden = usable >= s.deckSize || includeCatalog || s.deckSource === 'catalog';
+      error.textContent = '';
+    }
+    extra.addEventListener('input', updateCount);
+    updateCount();
     ctx.show(h('div', { class: 'center' }, h('h2', null, 'Preparad el mazo de Cuatro rondas'),
       h('p', { class: 'muted' }, 'Podéis añadir palabras, nombres y bromas antes de jugar. Las aportaciones solo se conservan en esta partida salvo que marquéis guardar.'), extra,
-      h('label', { class: 'srow' }, 'Guardar también estas aportaciones', save), error,
-      btn('Crear mazo y empezar', () => {
-        const additions = C.unique(extra.value.split('\n').map((line) => line.trim()).filter(Boolean));
-        const factory = C.pool(C.content.charadas, s.cats.filter((id) => id !== 'custom')), custom = C.content.charadas.custom || [];
-        const pool = C.filterCards(C.unique((s.deckSource === 'custom' ? custom : s.deckSource === 'catalog' ? factory : factory.concat(custom)).concat(additions)));
+      count, fill, h('label', { class: 'srow' }, 'Guardar también estas aportaciones', save), error,
+      btn('Crear mazo y empezar', async () => {
+        const words = additions(), pool = available(), usable = availableCount(pool), saveWords = save.checked;
         if (!pool.length) { error.textContent = 'Añade al menos una palabra o activa contenido del catálogo.'; return; }
-        if (additions.some((word) => word.length > 100)) { error.textContent = 'Cada aportación puede tener hasta 100 caracteres.'; return; }
-        if (save.checked) {
-          const value = C.unique(custom.concat(additions)); C.explicitSet('custom:charadas', value); C.content.charadas.custom = value;
+        if (words.some((word) => word.length > 100)) { error.textContent = 'Cada aportación puede tener hasta 100 caracteres.'; return; }
+        if (usable < s.deckSize && !await C.confirm('El mazo tiene ' + usable + ' de las ' + s.deckSize + ' cartas previstas. ¿Empezar con las disponibles?', 'Usar este mazo', 'Seguir preparando')) return;
+        if (!ctx.alive) return;
+        if (saveWords) {
+          const value = C.unique((C.content.charadas.custom || []).concat(words));
+          if (!C.explicitSet('custom:charadas', value)) { error.textContent = 'No se han podido guardar las aportaciones. Puedes usarlas solo en esta partida.'; return; }
+          C.applyCustom(ctx.game, value);
         }
         deck = C.selectCards('cuatro', pool, s.deckSize); pending = C.shuffle(deck); prepare();
       }, 'primary big')));
@@ -175,7 +203,7 @@
       }
       draw();
       ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, P[speaker] + ' · fase ' + (phase + 1)), clock.el, card,
-        h('div', { class: 'row2' }, btn('Pasar', () => mark(false), 'mid big'), btn('Correcto', () => mark(true), 'yes big'))));
+      h('div', { class: 'row2' }, btn('Pasar', () => mark(false), 'mid big'), btn('Correcto', () => mark(true), 'yes big'))));
     }
   };
 })(Corrillo);

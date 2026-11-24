@@ -18,9 +18,9 @@
 
     play(ctx) {
       const P = ctx.players, s = ctx.s;
-      const pool = C.pool(C.content.espia, s.cats), place = C.draw('espia', pool);
+      const pool = C.filterCards(C.pool(C.content.espia, s.cats)), place = C.draw('espia', pool);
       const spies = C.shuffle(P.map((_, i) => i)).slice(0, s.spies);
-      const options = C.shuffle(C.shuffle(pool.filter((x) => x !== place)).slice(0, 15).concat(place));
+      const options = pool.length >= 4 ? C.shuffle(C.shuffle(pool.filter((x) => x !== place)).slice(0, 15).concat(place)) : null;
       return C.playInfiltrators(ctx, { spy: true, word: place, infiltrators: spies, options });
     },
   });

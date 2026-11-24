@@ -18,13 +18,14 @@
       const P = ctx.players, s = ctx.s, pts = P.map(() => 0), total = s.rounds * P.length;
       let t = 0;
       (function next() {
-        if (t >= total) return ctx.show(ctx.finish(P, pts, ' pts'));
+        if (t >= total) return ctx.show(ctx.finish(P, pts, ' pts', P.length === 1 ? { type: 'solo', total } : null));
         const cur = t % P.length, [v, text, why] = C.draw('invento', C.pool(C.content.invento, s.cats)).split('|');
         t++;
         const answer = (said) => {
           C.commit();
           const ok = said === v;
           if (ok) pts[cur]++;
+          C.recordOutcome(ctx, P, pts, { unit: ' pts', complete: false, type: P.length === 1 ? 'solo' : 'competitive' });
           ok ? C.sound.ok() : C.sound.bad();
           ctx.show(h('div', { class: 'center' }, h('div', { class: 'big-emoji' }, ok ? '✅' : '❌'),
             h('h2', null, v === 'V' ? 'Es verdad' : 'Es un invento'), h('div', { class: 'card' }, h('p', { class: 'muted small' }, text), h('p', { class: 'lead' }, why)),
@@ -57,6 +58,11 @@
       const points = () => s.scoring === 'classic' ? hits.map((n, i) => n + predictions[i]) : C.apuestoScore(attempts, bets, hits, predictions);
       const unit = s.scoring === 'classic' ? ' pts' : ' %';
       const finished = () => attempts.every((n) => n >= s.rounds) && bets.every((n) => n >= s.rounds);
+      const remaining = () => P.flatMap((name, i) => {
+        const challenges = Math.max(0, s.rounds - attempts[i]), predictions = Math.max(0, s.rounds - bets[i]);
+        return challenges || predictions ? [name + ' · ' + [challenges && challenges + (challenges === 1 ? ' reto' : ' retos'),
+          predictions && predictions + (predictions === 1 ? ' apuesta' : ' apuestas')].filter(Boolean).join(' y ')] : [];
+      });
       function next() {
         if (finished()) return ctx.show(ctx.finish(P, points(), unit));
         const doer = C.weightedRole(attempts), bettor = C.weightedRole(bets, doer);
@@ -78,7 +84,8 @@
             ctx.progress = { names: P.slice(), points: points(), unit, type: 'competitive', complete: false };
             ctx.show(h('div', { class: 'center' }, h('h2', null, P[doer] + (done ? ' lo ha conseguido' : ' ha fallado')),
               h('p', { class: 'lead' }, P[bettor] + (bet === done ? ' acierta la apuesta.' : ' pierde la apuesta.')),
-              C.scores(P, points(), unit), h('details', { class: 'how' }, h('summary', null, 'Intentos y porcentajes'),
+              C.scores(P, points(), unit), !finished() && h('p', { class: 'muted small' }, 'Para completar la partida · ' + remaining().join(' / ')),
+              h('details', { class: 'how' }, h('summary', null, 'Intentos y porcentajes'),
                 P.map((p, i) => h('p', { class: 'muted' }, p + ': retos ' + hits[i] + '/' + attempts[i] + ' · apuestas ' + predictions[i] + '/' + bets[i]))),
               btn(finished() ? 'Ver clasificación' : 'Siguiente reto', next, 'primary big')));
           }

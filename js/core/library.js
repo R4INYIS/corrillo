@@ -9,26 +9,105 @@
   C.catalog = {
     impostor: ['deduccion', 10], mentiroso: ['deduccion', 10], lobos: ['deduccion', 30], cifras: ['deduccion', 10], espia: ['deduccion', 10], onda: ['deduccion', 15],
     verdadreto: ['conversacion', 15], probable: ['conversacion', 5], rompehielos: ['conversacion', 15], prefieres: ['conversacion', 5], diez: ['conversacion', 5], detallazo: ['conversacion', 5],
-    invento: ['deduccion', 10], apuesto: ['accion', 10], yonunca: ['conversacion', 5], quienlodijo: ['conversacion', 15], conocemos: ['conversacion', 15],
-    aojo: ['deduccion', 15], precio: ['deduccion', 15], subasta: ['deduccion', 15], bomba: ['accion', 5], charadas: ['accion', 10], prohibidas: ['accion', 10], cinco: ['accion', 5], contrasena: ['deduccion', 10], azar: ['accion', 5],
+    invento: ['cultura', 10], apuesto: ['accion', 10], yonunca: ['conversacion', 5], quienlodijo: ['conversacion', 15], conocemos: ['conversacion', 15],
+    aojo: ['cifras', 15], precio: ['cifras', 15], subasta: ['cifras', 15], bomba: ['accion', 5], charadas: ['accion', 10], prohibidas: ['accion', 10], cinco: ['accion', 5], contrasena: ['deduccion', 10], azar: ['accion', 5],
   };
-  C.styles = { conversacion: 'Conversación', deduccion: 'Deducción', accion: 'Acción' };
+  C.styles = { conversacion: 'Conversación', deduccion: 'Deducción', accion: 'Acción', cifras: 'Estimar cifras', cultura: 'Preguntas de cultura' };
   C.recommended = (game) => ({ lobos: '7–12', impostor: '4–10', espia: '4–10', conocemos: '3–6', quienlodijo: '4–8', pistaunica: '3–8', charadas: '4–12', prohibidas: '4–12', contrasena: '3–8', bomba: '4–12', azar: 'cualquier grupo', fiesta: '4–10' }[game.id] || (['rompehielos', 'prefieres', 'diez', 'detallazo', 'yonunca', 'probable'].includes(game.id) ? '3–12' : '4–8'));
-  C.intents = { center: 'Móvil en el centro', pass: 'Pasar el móvil', noTyping: 'Sin escribir', coop: 'Cooperativo', noElimination: 'Sin eliminados', large: 'Grupos grandes' };
-  C.gameTraits = (game) => {
-    const id = game.id, traits = [];
-    if (['rompehielos', 'prefieres', 'diez', 'detallazo', 'yonunca', 'invento', 'bomba', 'cinco', 'azar', 'subasta', 'ranking', 'probable'].includes(id)) traits.push('center');
-    if (['impostor', 'espia', 'mentiroso', 'cifras', 'lobos', 'onda', 'quienlodijo', 'conocemos', 'aojo', 'precio', 'probable', 'pistaunica'].includes(id)) traits.push('pass');
-    if (!['quienlodijo', 'pistaunica', 'onda'].includes(id)) traits.push('noTyping');
-    if (['contrasena', 'onda', 'pistaunica', 'ranking'].includes(id)) traits.push('coop');
-    if (id !== 'lobos') traits.push('noElimination');
-    if (['rompehielos', 'prefieres', 'diez', 'detallazo', 'yonunca', 'bomba', 'azar', 'probable', 'charadas', 'prohibidas', 'contrasena'].includes(id)) traits.push('large');
-    return traits;
+  C.intents = { center: 'Móvil en el centro', pass: 'Pasar el móvil', noTyping: 'Sin escribir', coop: 'Cooperativo',
+    noElimination: 'Sin eliminados', large: 'Grupos grandes', teams: 'Por equipos', timed: 'Contrarreloj', debating: 'Debate en voz alta' };
+  const table = ['center', 'noTyping', 'noElimination'];
+  const hand = ['pass', 'noTyping', 'noElimination'];
+  const roles = [
+    ['rapida', 'Ronda rápida', { variant: 'quick' }, hand],
+    ['supervivencia', 'Supervivencia', { variant: 'survival' }, ['pass', 'noTyping']],
+  ];
+  const voting = (oral, secret) => [
+    ['publica', oral[0], oral[1], [...table, 'large', 'debating']],
+    ['privada', secret[0], secret[1], hand],
+  ];
+  const estimates = voting(['Estimación pública', { interaction: 'public' }], ['Estimación privada', { interaction: 'private' }]);
+  const modeProfiles = {
+    impostor: roles, espia: roles,
+    mentiroso: [
+      ['oral', 'Respuestas en voz alta', { mode: 'oral' }, [...hand, 'debating']],
+      ['escrito', 'Respuestas por escrito', { mode: 'escrito' }, ['pass', 'noElimination']],
+    ],
+    lobos: [['papeles', 'Deducción con roles', {}, ['pass', 'noTyping']]],
+    cifras: [['privada', 'Estimaciones secretas', {}, hand]],
+    aojo: [...estimates, ['oral', 'Una persona anota', { interaction: 'oral' }, [...table, 'debating']]],
+    precio: estimates,
+    subasta: [['pujas', 'Subasta libre', { decision: 0 }, table], ['reloj', 'Subasta con reloj', { decision: 20 }, [...table, 'timed']]],
+    prefieres: [...voting(['En voz alta', { interaction: 'public' }], ['Voto privado', { interaction: 'private' }]),
+      ['recuento', 'Recuento manual', { interaction: 'manual' }, [...table, 'large']]],
+    detallazo: [...voting(['En voz alta', { interaction: 'public' }], ['Voto privado', { interaction: 'private' }]),
+      ['debate', 'Solo debatir', { interaction: 'debate' }, [...table, 'debating', 'large']]],
+    probable: voting(['Señalando', { mode: 'oral' }], ['Voto secreto', { mode: 'voto' }]),
+    diez: voting(['En voz alta', { mode: 'oral' }], ['Notas privadas', { mode: 'nota' }]),
+    conocemos: [
+      ['oral', 'Predicciones en voz alta', { interaction: 'public' }, [...hand, 'debating']],
+      ['privada', 'Predicciones privadas', { interaction: 'private' }, hand],
+    ],
+    quienlodijo: [
+      ['debate', 'Adivinar autores entre todos', { competitive: false }, ['pass', 'noElimination', 'debating']],
+      ['oral', 'Competir en voz alta', { competitive: true, predictions: 'public' }, ['pass', 'noElimination', 'debating']],
+      ['privada', 'Competir en privado', { competitive: true, predictions: 'private' }, ['pass', 'noElimination']],
+    ],
+    bomba: [
+      ['abierta', 'Bomba abierta', { format: 'open' }, [...hand, 'large', 'timed']],
+      ['explosiones', 'Por explosiones', { format: 'explosions' }, [...hand, 'large', 'timed']],
+      ['vidas', 'Por vidas', { format: 'lives' }, ['pass', 'noTyping', 'large', 'timed']],
+    ],
+    charadas: [
+      ['frente', 'Móvil en la frente', { format: 'classic' }, [...hand, 'large', 'timed']],
+      ['cuatro', 'Cuatro rondas', { format: 'cuatro' }, [...hand, 'large', 'teams', 'timed']],
+    ],
+    prohibidas: [
+      ['individual', 'Turnos individuales', { teams: false }, [...hand, 'large', 'timed']],
+      ['equipos', 'Por equipos', { teams: true }, [...hand, 'large', 'teams', 'timed']],
+    ],
+    onda: [
+      ['consenso', 'Consenso cooperativo', { mode: 'coop' }, ['pass', 'noElimination', 'coop']],
+      ['privada', 'Apuestas individuales', { mode: 'individual' }, ['pass', 'noElimination']],
+    ],
+    contrasena: [
+      ['coop', 'Cooperativo', { mode: 'coop' }, [...hand, 'coop']],
+      ['individual', 'Individual', { mode: 'individual' }, hand],
+      ['equipos', 'Por equipos', { mode: 'equipos' }, [...hand, 'teams', 'large']],
+    ],
+    ranking: [
+      ['consenso', 'Consenso del grupo', { mode: 'consensus' }, [...table, 'coop']],
+      ['publica', 'Individual público', { mode: 'public' }, table],
+      ['privada', 'Individual privado', { mode: 'private' }, hand],
+    ],
+    pistaunica: [
+      ['coop', 'Cooperativo', { mode: 'coop' }, ['pass', 'noElimination', 'coop']],
+      ['equipos', 'Por equipos', { mode: 'equipos' }, ['pass', 'noElimination', 'teams']],
+    ],
+    azar: [
+      ['dedos', 'Dedos', { mode: 'dedos' }, table],
+      ['flecha', 'Flecha', { mode: 'flecha' }, [...table, 'large']],
+      ['ruleta', 'Ruleta', { mode: 'ruleta' }, ['center', 'noElimination', 'large']],
+    ],
+    verdadreto: [['ronda', 'Verdades y retos', {}, [...table, 'debating']]],
+    rompehielos: [['oral', 'Conversación abierta', {}, [...table, 'large', 'debating']]],
+    yonunca: [['oral', 'En voz alta', {}, [...table, 'large']]],
+    invento: [['preguntas', 'Preguntas por turnos', {}, table]],
+    apuesto: [['retos', 'Retos y apuestas', {}, table]],
+    cinco: [['reloj', 'Respuestas contrarreloj', {}, [...table, 'timed']]],
   };
-  C.matches = (g, f) => {
+  C.gameModes = (g) => (modeProfiles[g.id] || []).map(([id, label, values, tags]) => ({ id, label, values, tags }));
+  C.gameTraits = (g) => C.unique(C.gameModes(g).flatMap((mode) => mode.tags));
+  C.matchMode = (g, f) => {
     const meta = C.catalog[g.id];
-    return meta && (!f.players || C.canPlay(g, Number(f.players))) && (!f.minutes || meta[1] <= Number(f.minutes)) && (!f.style || meta[0] === f.style) && (!f.intent || C.gameTraits(g).includes(f.intent));
+    if (!meta || f.style && meta[0] !== f.style || f.minutes && meta[1] > Number(f.minutes)) return null;
+    const saved = C.loadCfg(g), n = Number(f.players) || saved.players.length;
+    const intents = Array.isArray(f.intent) ? f.intent : f.intent ? [f.intent] : [];
+    const matching = C.gameModes(g).filter((mode) => intents.every((tag) => mode.tags.includes(tag)) &&
+      (!(f.players || intents.length) || C.modeProblem(g, n, mode, saved) == null));
+    return matching.find((mode) => Object.entries(mode.values).every(([key, value]) => saved.s[key] === value)) || matching[0] || null;
   };
+  C.matches = (g, f) => !!C.matchMode(g, f);
 
   C.customBank = (g, kind) => kind ? C.content[g.custom.bank][kind] : C.content[g.custom.bank];
   C.customValue = (g) => g.custom.dual
@@ -51,11 +130,31 @@
     }));
   };
 
-  C.estimatePool = (s) => C.unique(C.pool(C.content.cifras, s.cats).flatMap((x) => [[x[0], x[1], x[2], x[6], x[7]], [x[3], x[4], x[5], x[6], x[7]]]).concat(C.pool(C.content.estimaciones, s.cats)));
+  const estimateCards = (cats) => C.pool(C.content.cifras, cats)
+    .flatMap((x) => [[x[0], x[1], x[2], x[6], x[7]], [x[3], x[4], x[5], x[6], x[7]]])
+    .concat(C.pool(C.content.estimaciones, cats));
+  C.estimateTopics = [
+    { id: 'deporte', label: 'Deporte', text: /baloncesto|balón|Messi|Barça|fútbol|maratón|estadio|Usain Bolt|olímpic/i },
+    { id: 'espacio', label: 'Astronomía', text: /Tierra a la Luna|del Sol|solar|universo|Venus|Neptuno|Marte|Saturno|Júpiter/i },
+    { id: 'geografia', label: 'Geografía y lugares', text: /municipios|Everest|cascada|Burj Khalifa|Gran Cañón|océano|Sahara|superficie terrestre|Estatua de la Libertad|Torre Eiffel/i },
+  ];
+  C.estimatePool = (s) => {
+    const selected = C.estimateTopics.filter((topic) => s.cats.includes(topic.id));
+    const themed = selected.length ? estimateCards(C.unique(Object.keys(C.content.cifras).concat(Object.keys(C.content.estimaciones))))
+      .filter(([question]) => selected.some(({ text }) => text.test(question))) : [];
+    return C.unique(estimateCards(s.cats).concat(themed));
+  };
+  C.usesCategories = (g, s) => !(g.id === 'impostor' && s.mode === 'parecida' || g.id === 'charadas' && s.format === 'cuatro' && s.deckSource === 'custom');
+  C.cuatroPool = (s) => {
+    const factory = s.deckSource === 'custom' ? [] : C.pool(C.content.charadas, s.cats.filter((id) => id !== 'custom'));
+    const custom = s.deckSource === 'catalog' ? [] : C.content.charadas.custom || [];
+    return C.unique(factory.concat(custom));
+  };
   C.decks = (g, s) => {
     if (['lobos', 'azar', 'fiesta'].includes(g.id)) return [];
-    if (g.id === 'verdadreto') return ['verdad', 'reto'].map((kind) => ({ key: 'vr-' + kind, label: kind === 'verdad' ? 'Verdades' : 'Retos', pool: C.pool(C.content.verdadreto[kind], s.cats) }));
+    if (g.id === 'verdadreto') return ['verdad', 'reto'].map((kind) => ({ key: 'vr-' + kind, label: kind === 'verdad' ? 'Verdades' : 'Retos', pool: C.pool(C.content.verdadreto[kind], s.cats), optional: true }));
     if (g.id === 'impostor' && s.mode === 'parecida') return [{ key: 'impostor-pares', label: 'Parejas', pool: C.content.impostorPares }];
+    if (g.id === 'charadas' && s.format === 'cuatro') return [{ key: 'cuatro', label: 'Mazo de Cuatro rondas', pool: C.cuatroPool(s), optional: true }];
     const key = g.id, bank = { precio: 'precios' }[key] || key;
     const pool = ['aojo', 'subasta'].includes(key) ? C.estimatePool(s).filter((x) => key !== 'subasta' || x[2] || x[3] < 500) : C.pool(C.content[bank], s.cats);
     return [{ key, label: 'Tarjetas', pool, repeat: key === 'onda' }];

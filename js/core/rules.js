@@ -27,8 +27,8 @@
   C.choiceRound = (ctx, question, options, mode, next) => {
     const choices = [], counts = options.map(() => 0);
     const card = () => h('div', { class: 'card q' }, question);
-    if (mode === 'public') return ctx.show(h('div', { class: 'center' }, card(), options.map((text) => h('div', { class: 'opt' }, text)),
-      h('p', { class: 'muted' }, 'Elegid y comentad en voz alta. No hace falta registrar los votos.'), btn('Siguiente', next, 'primary big')));
+    if (mode === 'public' || mode === 'debate') return ctx.show(h('div', { class: 'center' }, card(), options.map((text) => h('div', { class: 'opt' }, text)),
+      h('p', { class: 'muted' }, mode === 'debate' ? 'Comentad qué haría cambiar vuestra respuesta.' : 'Elegid y comentad en voz alta.'), btn('Siguiente', next, 'primary big')));
     if (mode === 'manual') return ctx.show(h('div', { class: 'center' }, card(), options.map((text, i) => {
       const tally = h('span', { class: 'tally' });
       return btn([text, tally], () => { counts[i]++; tally.textContent = '✋ ' + counts[i]; }, 'opt');
@@ -40,7 +40,7 @@
         options.map((text, i) => h('div', { class: 'card' }, h('strong', null, text), h('p', { class: 'lead' }, counts[i] + ' votos · ' + Math.round(counts[i] / ctx.players.length * 100) + ' %'))),
         ctx.s.detail && h('details', { class: 'how' }, h('summary', null, 'Detalle por participante'), ctx.players.map((p, i) => h('p', null, p + ': ' + options[choices[i]]))),
         btn('Siguiente', next, 'primary big')));
-    }, { verb: 'Elegir en privado', note: 'Una elección por persona. Los resultados aparecen al terminar.' });
+    }, { verb: 'Elegir en privado', note: ctx.s.detail ? 'Al final se mostrarán las elecciones con nombre.' : 'Al final solo se mostrará el recuento.' });
   };
   C.teamSettings = () => [
     { key: 'teamCount', label: 'Número de equipos', type: 'step', def: 2, min: 2, max: (n) => Math.max(2, Math.floor(n / 2)), show: (s) => s.teams || s.mode === 'equipos' || s.format === 'cuatro' },
@@ -123,7 +123,7 @@
   };
   C.infiltratorSettings = (spy) => [
     { key: 'variant', label: 'Partida', type: 'select', def: 'quick', options: [['quick', 'Rápida'], ['survival', 'Supervivencia']], help: 'Supervivencia: se elimina una persona por votación; no se puede ganar adivinando.' },
-    { key: 'tracking', label: 'Uso del móvil', type: 'select', def: 'auto', options: [['auto', 'Predeterminado'], ['deal', 'Solo reparto'], ['track', 'Seguir eliminaciones']], help: 'Por defecto: reparto en rápida y seguimiento en supervivencia.' },
+    { key: 'tracking', label: 'Uso del móvil', type: 'select', def: 'auto', options: [['auto', 'Predeterminado'], ['deal', 'Solo reparto'], ['track', 'Seguir eliminaciones']], help: 'Solo reparto: debatid y votad fuera del móvil. Seguir eliminaciones: el móvil registra las expulsiones. Predeterminado: reparto en rápida y seguimiento en supervivencia.' },
     { key: 'secretVotes', label: 'Votos secretos en el móvil', type: 'toggle', def: false },
     { key: 'reveal', label: 'Revelar el rol de quien sale', type: 'toggle', def: true, show: (s) => s.variant === 'survival' },
   ].concat(spy ? [{ key: 'guess', label: 'Última oportunidad de adivinar', type: 'toggle', def: true, show: (s) => s.variant !== 'survival' }] : []);

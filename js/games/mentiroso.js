@@ -1,7 +1,10 @@
 (function (C) {
   const { h, btn } = C;
   C.register({
-    id: 'mentiroso', custom: { bank: 'mentiroso', hint: 'Una pareja por línea: pregunta normal|pregunta distinta', fix: (x) => (x.includes('|') ? x : null) }, name: '¿Quién miente?', emoji: '🤥', color: '#b79cff', group: 'deduccion', min: 3,
+    id: 'mentiroso', custom: { bank: 'mentiroso', hint: 'Una pareja que admita respuestas del mismo tipo. Ej.: ¿Qué animal te gustaría ser?|¿Qué animal te da más miedo?', fix: (line) => {
+      const questions = line.split('|').map((question) => question.trim());
+      return questions.length === 2 && questions.every(Boolean) && C.playerKey(questions[0]) !== C.playerKey(questions[1]) ? questions.join('|') : null;
+    } }, name: '¿Quién miente?', emoji: '🤥', color: '#b79cff', group: 'deduccion', min: 3,
     tag: 'Alguien ha respondido a otra pregunta sin saberlo.',
     how: [
       'Cada jugador lee en privado una pregunta.',
@@ -23,7 +26,7 @@
       const answers = [];
 
       C.pass(ctx, P, (p, i) => {
-        const q = h('div', { class: 'card q' }, h('small', null, 'Tu pregunta'), liars.includes(i) ? qb : qa);
+        const q = h('div', { class: 'card q', 'data-secret': '' }, h('small', null, 'Tu pregunta'), liars.includes(i) ? qb : qa);
         if (s.mode === 'oral') return h('div', { class: 'stack' }, q, h('p', { class: 'muted' }, 'Piensa tu respuesta y no digas la pregunta.'));
         const inp = h('input', { type: 'text', class: 'textin', maxLength: 40, placeholder: 'Tu respuesta', autocomplete: 'off' });
         return { node: h('div', { class: 'stack' }, q, inp), before: () => (inp.value.trim() ? void (answers[i] = inp.value.trim()) : 'Escribe una respuesta.') };

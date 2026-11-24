@@ -71,7 +71,7 @@
       function ruleta() {
         let items = ctx.players.slice(), rot = 0, busy = false, to = null;
         ctx.onExit(() => clearTimeout(to));
-        const out = h('h2', null, ' '), box = h('div', { class: 'spinbox' });
+        const out = h('h2', { role: 'status' }, ' '), last = h('p', { class: 'lead', hidden: true }), box = h('div', { class: 'spinbox' });
         let wheel;
         function build() {
           const n = items.length, slice = 360 / n;
@@ -94,7 +94,7 @@
             C.buzz(200);
             if (ctx.s.remove && items.length > 1) to = setTimeout(() => {
               items.splice(k, 1); build(); busy = false;
-              if (items.length === 1) { out.textContent = '🏆 Última opción: ' + items[0]; spinButton.disabled = true; }
+              if (items.length === 1) { last.textContent = '🏆 Última opción: ' + items[0]; last.hidden = false; spinButton.disabled = true; }
             }, C.reducedMotion() ? 100 : 1600);
             else busy = false;
           }, C.reducedMotion() ? 100 : 4300);
@@ -102,8 +102,8 @@
         build();
         box.addEventListener('click', spin);
         const spinButton = btn('Girar la ruleta', spin, 'primary big');
-        ctx.show(h('div', { class: 'center' }, out, box, spinButton, btn('Reiniciar opciones', () => {
-          clearTimeout(to); items = ctx.players.slice(); busy = false; spinButton.disabled = false; out.textContent = ' '; build();
+        ctx.show(h('div', { class: 'center' }, out, last, box, spinButton, btn('Reiniciar opciones', () => {
+          clearTimeout(to); items = ctx.players.slice(); busy = false; spinButton.disabled = false; out.textContent = ' '; last.hidden = true; build();
         }, 'small'), btn('Ajustes', ctx.setup, 'small')));
       }
     },

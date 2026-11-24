@@ -36,8 +36,11 @@
   const register = C.register;
   C.register = (game) => {
     if (game.id !== 'fiesta') game.settings = (game.settings || []).concat([
-      { key: 'background', label: 'Al pasar a segundo plano', type: 'select', def: 'pause', options: [['pause', 'Pausar el tiempo'], ['continue', 'Continuar el tiempo']] },
-      { key: 'holdReveal', label: 'Mantener pulsado para ver secretos', type: 'toggle', def: false, help: 'También funciona manteniendo Espacio o Intro con el teclado.' },
+      { key: 'background', label: 'Al pasar a segundo plano', type: 'select', def: 'pause', options: [['pause', 'Pausar el tiempo'], ['continue', 'Continuar el tiempo']],
+        show: (s) => ['bomba', 'cinco', 'charadas', 'prohibidas', 'apuesto'].includes(game.id) ||
+          Boolean({ impostor: s.timer, espia: s.duration, subasta: s.decision, lobos: s.debate }[game.id]) },
+      { key: 'holdReveal', label: 'Mantener pulsado para ver secretos', type: 'toggle', def: false, help: 'También funciona manteniendo Espacio o Intro con el teclado.',
+        show: () => ['impostor', 'espia', 'lobos', 'mentiroso', 'cifras', 'onda', 'pistaunica', 'contrasena'].includes(game.id) },
     ]);
     register(game);
   };
@@ -142,16 +145,31 @@
         }, 'small')), note);
   };
   C.groupControls = (game, cfg, changed) => {
-    const saved = C.store.get('groups', []), name = h('input', { class: 'textin', maxLength: 40, placeholder: 'Nombre del grupo', 'aria-label': 'Nombre del grupo guardado' });
-    const message = h('p', { class: 'warn', role: 'status' });
+    const name = h('input', { class: 'textin', maxLength: 40, placeholder: 'Nombre del grupo', 'aria-label': 'Nombre del grupo guardado' });
+    const message = h('p', { class: 'warn', role: 'status' }), list = h('div');
+    function save(groups, success) {
+      if (!C.explicitSet('groups', groups)) { message.textContent = 'No se han podido guardar los cambios en este dispositivo.'; return; }
+      message.textContent = success;
+      draw();
+    }
+    function draw() {
+      list.replaceChildren(...C.store.get('groups', []).map((group) => h('div', { class: 'srow' },
+        btn('Usar ' + group.name, () => { cfg.players = group.players.slice(0, game.max || 20); changed(true); }, 'small'),
+        btn('Eliminar', async () => {
+          if (await C.confirm('¿Eliminar el grupo «' + group.name + '»?', 'Eliminar', 'Cancelar')) {
+            save(C.store.get('groups', []).filter((value) => C.playerKey(value.name) !== C.playerKey(group.name)), 'Grupo eliminado.');
+            name.focus();
+          }
+        }, 'small'))));
+    }
+    draw();
     return h('details', { class: 'how' }, h('summary', null, 'Grupos guardados'),
-      saved.map((group, i) => h('div', { class: 'srow' }, btn('Usar ' + group.name, () => { cfg.players = group.players.slice(0, game.max || 20); changed(true); }, 'small'),
-        btn('Eliminar', async () => { if (await C.confirm('¿Eliminar el grupo «' + group.name + '»?', 'Eliminar', 'Cancelar')) { C.explicitSet('groups', C.store.get('groups', []).filter((value) => C.playerKey(value.name) !== C.playerKey(group.name))); message.textContent = 'Grupo eliminado. Vuelve a abrir la configuración para actualizar la lista.'; } }, 'small'))),
+      list,
       name, btn('Guardar este grupo', () => {
         const label = name.value.trim(); if (!label) { message.textContent = 'Escribe un nombre para el grupo.'; return; }
         const groups = C.store.get('groups', []).filter((group) => C.playerKey(group.name) !== C.playerKey(label));
         groups.push({ name: label, players: C.playerNames(game, cfg.players) });
-        C.explicitSet('groups', groups); message.textContent = 'Grupo guardado. Cada juego importará una copia independiente.';
+        save(groups, 'Grupo guardado.');
       }, 'small'), message);
   };
 })(Corrillo);
