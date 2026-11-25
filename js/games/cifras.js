@@ -9,6 +9,47 @@
   const sol = (a, u) => C.big(a) + (u ? ' ' + u : '');
   const isYear = (it) => !it[2] && it[3] >= 500;
   const singles = C.estimatePool;
+  const estimateDraw = (key, items, settings) => C.draw(key, items, {
+    weight: (_, family) => family === 'planetas' && !settings.cats.includes('espacio') ? 0.4 : 1,
+  });
+  const originalPriceFamily = (title, category) => {
+    if (/PlayStation|Nintendo|Game Boy|^Wii$|Mega Drive|Steam Deck/i.test(title)) return 'consolas';
+    if (/^(Microsoft|Disney|Google|Facebook|Amazon|Elon Musk|eBay) compra/.test(title)) return 'adquisiciones';
+    if (/^Fichaje/.test(title)) return 'fichajes';
+    if (title.includes('Titanic')) return 'titanic';
+    if (/^Rodar/.test(title)) return 'cine';
+    if (/iPhone|iPad|iPod/.test(title)) return 'moviles';
+    if (/Salvator Mundi|El grito|Van Gogh|Monet|Cézanne/.test(title)) return 'pintura';
+    return category;
+  };
+  const priceGroups = new Map(Object.entries(C.content.precios).flatMap(([format, cards]) => cards.map((card) => {
+    const meta = C.priceMeta[card[0]];
+    return [card, { format, family: meta?.family || originalPriceFamily(card[0], format) }];
+  })));
+  function priceDrawer(items) {
+    const familySizes = new Map(), recent = [];
+    for (const card of items) {
+      const { family } = priceGroups.get(card);
+      familySizes.set(family, (familySizes.get(family) || 0) + 1);
+    }
+    // Reduce las rachas de familias abundantes, conservando la posibilidad de repetir tema.
+    return () => {
+      const card = C.draw('precio', items, { weight: (candidate) => {
+        const { format, family } = priceGroups.get(candidate);
+        const sameFormat = recent.some((entry) => entry.format === format);
+        const sameFamily = recent.some((entry) => entry.family === family);
+        return (sameFormat ? 0.25 : 1) * (sameFamily ? 0.2 : 1) / Math.sqrt(familySizes.get(family));
+      } });
+      recent.push(priceGroups.get(card));
+      if (recent.length > 2) recent.shift();
+      return card;
+    };
+  }
+  // Solo ajusta la frecuencia de las parejas estrechas. La escala se decide por el enunciado y la unidad.
+  const pairWeight = ([, a, firstUnit, , b, secondUnit, start]) => {
+    const close = !firstUnit && !secondUnit && start >= 500 ? Math.abs(a - b) <= 15 : Math.max(a, b) <= 1.5 * Math.min(a, b);
+    return close ? 0.25 : 1;
+  };
   const isPercent = (it) => /^(%|por ciento|porcentaje)$/.test(it[2]);
   const presets = [
     [10000, 20000, 50000],
@@ -17,6 +58,16 @@
     [1000000000, 2000000000, 5000000000],
     [1e12],
   ];
+  const pricePresets = {
+    micro: { tops: [20, 40, 80], linear: true },
+    daily: { tops: [100, 200, 400], linear: true },
+    group: { tops: [250, 500, 1000], linear: true },
+    historic: { tops: [100, 200, 500], linear: true },
+    wideEntry: { tops: [500, 1000, 2000] },
+    thousands: { tops: [1000, 2000, 5000] },
+    tenThousands: { tops: [10000, 20000, 50000] },
+    publicUrban: { tops: [3000000, 6000000, 12000000] },
+  };
   // El perfil depende de la unidad o del contexto visible, nunca del valor de la respuesta.
   const profile = (it) => {
     if (it[5]) {
@@ -24,22 +75,34 @@
       if (C.content.precios.tecno.some(([title]) => title === it[0]) && !/^Crear y promocionar/.test(it[0])) return it[5] === '🚙' ? 1 : 0;
       return 4;
     }
-    if (/^(países|huesos|°C(?: bajo cero)?|s|min|horas|días|meses|m\/s|km\/h|cm|mm|g|mg|kcal|cuerdas|teclas|caracteres|episodios|goles|Óscar|ingredientes)$/.test(it[2])) return 0;
-    if (/^(m|toneladas|escalones|lenguas|especies|municipios|pasajeros|piezas|paneles|pelos|entradas)$/.test(it[2])) return 1;
+    if (it[2] === 'km' && !['planetas', 'espacio'].includes(C.estimateFamily(it))) return 1;
+    if (it[2] === 'm' && /\bavión\b|montaña rusa|Shambhala/i.test(it[0])) return 0;
+    if (it[2] === 'litros' && /maletero|depósito de combustible|bañera/i.test(it[0])) return 0;
+    if (/^(países|huesos|°C(?: bajo cero)?|s|min|horas|días|meses|m\/s|km\/h|cm|mm|g|mg|kcal|cuerdas|teclas|caracteres|episodios|goles|Óscar|ingredientes|vehículos|plazas|torres)$/.test(it[2])) return 0;
+    if (/^(m|toneladas|escalones|lenguas|especies|municipios|pasajeros|piezas|paneles|pelos|entradas|espectadores)$/.test(it[2])) return 1;
     if (/^(km\/s|palabras|km²|litros|latidos|azulejos|remaches|dispositivos|bitcoins|artículos)$/.test(it[2])) return 2;
     return 4;
   };
   C.numberScale = (cards, random = Math.random) => {
     if (cards.every(isYear)) return { min: 1, max: new Date().getFullYear(), linear: true, exact: true };
     if (cards.every(isPercent)) return { min: 0, max: 100, linear: true, decimals: 2, exact: true };
+    const price = cards.length === 1 && pricePresets[C.priceMeta[cards[0][0]]?.profile];
+    if (price) return { min: 0, max: price.tops[Math.floor(random() * price.tops.length)], limit: 1e12, linear: !!price.linear, decimals: 2, exact: true };
     const tops = presets[Math.max(...cards.map(profile))];
     return { min: 0, max: tops[Math.floor(random() * tops.length)], limit: 1e12, linear: false, decimals: cards.every((it) => it[5]) ? 2 : undefined, exact: true };
   };
   const dialFor = (it, scale, value) => C.dial({ ...scale, unit: isYear(it) ? 'año' : it[2], value });
-  /* Tarjeta de pregunta. Los artículos de «Precio justo» traen además emoji, subtítulo y foto opcional. */
-  const qCard = (it, small) => (it[5]
-    ? h('div', { class: 'card q' }, it[7] ? h('img', { class: 'pic', src: it[7], alt: '', onerror: (event) => event.currentTarget.replaceWith(h('div', { class: 'pic', 'aria-label': 'Foto no disponible' }, it[5])) }) : h('div', { class: 'pic' }, it[5]), it[0], h('p', { class: 'muted small', style: 'font-weight:500;margin-top:6px' }, it[6]))
-    : h('div', { class: 'card q' }, small && h('small', null, small), it[0]));
+  function qCard(it, small, illustrate = false) {
+    const photo = it[7] ? [it[7], C.priceMeta[it[0]]?.alt || ''] : illustrate ? C.estimatePhotos?.[it[0]] : null;
+    const fallback = (missing) => it[5] ? h('div', { class: 'pic', 'aria-label': missing ? 'Foto no disponible' : null }, it[5]) : null;
+    const visual = photo ? h('img', { class: 'pic', src: photo[0], alt: photo[1], onerror: (event) => {
+      const image = event.currentTarget, emoji = fallback(true);
+      if (emoji) image.replaceWith(emoji);
+      else image.remove();
+    } }) : fallback();
+    return h('div', { class: 'card q' }, !it[5] && small && h('small', null, small), visual, it[0],
+      it[6] && h('p', { class: 'muted small', style: 'font-weight:500;margin-top:6px' }, it[6]));
+  }
   /* Distancia entre una estimación y la respuesta: diferencia simple. Gana siempre quien más cerca se queda. */
   const fmtN = (it) => (isYear(it) ? String : C.big);
 
@@ -47,7 +110,7 @@
     const ans = [];
     const card = (p, i) => {
       const it = qFor(i), inp = dialFor(it, scale);
-      const question = qCard(it, 'Tu pregunta');
+      const question = qCard(it, 'Tu pregunta', ctx.game.id === 'aojo');
       if (ctx.game.id === 'cifras') question.dataset.secret = '';
       return { node: h('div', { class: 'stack' }, question, inp.el),
         before: () => (inp.value() == null ? 'Desliza la barra para marcar tu cifra.' : void (ans[i] = inp.value())) };
@@ -55,7 +118,7 @@
     if (ctx.s.interaction === 'oral') {
       const it = qFor(0), fields = P.map((name) => h('input', { type: 'text', inputMode: 'decimal', class: 'textin', 'aria-label': 'Estimación de ' + name }));
       const error = h('p', { class: 'warn', role: 'status' });
-      return ctx.show(h('div', { class: 'center' }, qCard(it), h('p', { class: 'lead' }, 'Decid vuestras cifras y que una persona las anote.'),
+      return ctx.show(h('div', { class: 'center' }, qCard(it, null, true), h('p', { class: 'lead' }, 'Decid vuestras cifras y que una persona las anote.'),
         P.map((name, index) => h('label', { class: 'custom-field' }, name, fields[index])), error,
         btn('Comparar estimaciones', () => {
           const values = fields.map((input) => C.parseNumber(input.value));
@@ -94,7 +157,7 @@
     tag: 'Todos estiman una cifra, pero alguien responde a otra pregunta.',
     how: [
       'Cada jugador lee en privado una pregunta de respuesta numérica y marca su estimación.',
-      'El impostor recibe una pregunta distinta, de magnitud parecida.',
+      'El impostor recibe otra pregunta que puede dar una cifra creíble para la del grupo. La dificultad cambia de una ronda a otra.',
       'Se muestran la pregunta común y todas las cifras con nombre.',
       'Compartid solo las cifras, sin revelar el enunciado ni las unidades de vuestra pregunta privada.',
       'Deducid qué cifra no cuadra, descubrid al impostor y comprobad la solución.',
@@ -105,7 +168,7 @@
 
     play(ctx) {
       const P = ctx.players, s = ctx.s;
-      const it = C.draw('cifras', C.pool(C.content.cifras, s.cats)), flip = Math.random() < 0.5;
+      const it = C.draw('cifras', C.decks(ctx.game, s)[0].pool, { weight: pairWeight }), flip = Math.random() < 0.5;
       const one = [it[0], it[1], it[2], it[6], it[7]], two = [it[3], it[4], it[5], it[6], it[7]];
       const A = flip ? two : one, B = flip ? one : two;
       const scale = C.numberScale([A, B]);
@@ -129,12 +192,13 @@
   /* Partida por rondas en la que todos estiman la misma cifra. La comparten «A ojo» y «Precio justo». */
   function estimate(ctx, key, items) {
     const P = ctx.players, s = ctx.s, pts = P.map(() => 0);
+    const draw = key === 'precio' ? priceDrawer(items) : () => estimateDraw(key, items, s);
     let round = 0;
     (function next() {
       round++;
-      const it = C.draw(key, items);
+      const it = draw();
       const scale = C.numberScale([it]);
-      ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, 'Ronda ' + round + ' de ' + s.rounds), qCard(it),
+      ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, 'Ronda ' + round + ' de ' + s.rounds), qCard(it, null, true),
         btn('Empezar a estimar', () => collect(ctx, P, () => it, scale, result), 'primary big'),
         btn('⏭️ Ya la conocemos: otra pregunta', () => { C.skip(key); round--; next(); }, 'small')));
       function result(ans) {
@@ -143,14 +207,15 @@
         const eligible = ans.map((a) => s.rule !== 'under' || a <= it[1]);
         const best = Math.min(...diff.map((d, i) => eligible[i] ? d : Infinity)), worst = Math.max(...diff);
         diff.forEach((d, i) => { if (eligible[i] && d === best) pts[i]++; });
-        ctx.progress = { names: P.slice(), points: pts.slice(), unit: ' pts', type: 'competitive', complete: false };
         const order = P.map((_, i) => i).sort((a, b) => Number(eligible[b]) - Number(eligible[a]) || diff[a] - diff[b]);
         const last = round >= s.rounds;
-        ctx.show(h('div', { class: 'center' }, h('div', { class: 'card q' }, h('small', null, it[0]), sol(it[1], it[2])), plot(it, P, ans),
+        const answer = key === 'precio' ? C.num(it[1]) + ' ' + it[2] : sol(it[1], it[2]);
+        ctx.show(h('div', { class: 'center' }, h('div', { class: 'card q' }, h('small', null, it[0]), answer), plot(it, P, ans),
           !Number.isFinite(best) && h('p', { class: 'lead' }, 'Todos os habéis pasado: nadie suma punto.'),
           h('div', { class: 'list' }, order.map((i) => h('div', { class: 'item' + (eligible[i] && diff[i] === best ? ' hit' : '') }, h('span', null, (eligible[i] && diff[i] === best ? '🎯 ' : '') + P[i]), h('b', null, fmtN(it)(ans[i]) + (it[2] && !isYear(it) ? ' ' + it[2] : ''), h('small', { class: 'dist' }, !eligible[i] ? 'Se ha pasado' : diff[i] ? (ans[i] > it[1] ? '+' : '−') + fmtN(it)(diff[i]) : '¡exacto!'))))),
           !last && worst !== best && C.penalty(P[order[order.length - 1]]),
-          C.sourceNote(it[0]), last ? ctx.finish(P, pts, ' pts') : btn('Siguiente ronda', next, 'primary big')));
+          C.sourceNote(it[0]), last ? ctx.finish(P, pts, ' pts') :
+            [C.roundStandings(ctx, P, pts, ' pts'), C.nextRound(ctx, 'Siguiente ronda', next)]));
       }
     })();
   }
@@ -172,14 +237,14 @@
 
   C.register({
     id: 'precio', name: 'Precio justo', emoji: '🏷️', color: '#3dd6a3', group: 'palabras', min: 2,
-    tag: '¿Cuánto costó? De una consola a un fichaje millonario.',
+    tag: 'Adivina cuánto cuesta una compra, un plan o un proyecto.',
     how: [
-      'Aparece un objeto, un fichaje o una compra famosa.',
-      'Cada jugador marca en secreto cuánto cree que costó.',
+      'Estimad el precio según la fecha, la moneda y las condiciones indicadas en la tarjeta.',
+      'Marcáis las estimaciones en privado o en público, según los ajustes.',
       'Se comparan todas las cifras con el precio real.',
       'Quien más se acerque gana un punto.',
     ],
-    cats: [{ id: 'tecno', label: '📱 Tecnología' }, { id: 'lujo', label: '💎 Caprichos y subastas' }, { id: 'historia', label: '🏛️ Historia y ciencia' },{ id: 'negocios', label: '💼 Fichajes y compras' }],
+    cats: [{ id: 'tecno', label: '📱 Tecnología' }, { id: 'lujo', label: '💎 Caprichos y subastas' }, { id: 'historia', label: '🏛️ Historia y ciencia' }, { id: 'negocios', label: '💼 Fichajes y compras' }, ...C.priceCategories],
     settings: [rounds, interaction, { key: 'rule', label: 'Regla de puntuación', type: 'select', def: 'distance', options: [['distance', 'Menor diferencia absoluta'], ['under', 'Más cercano sin pasarse']] }],
     play: (ctx) => estimate(ctx, 'precio', C.pool(C.content.precios, ctx.s.cats)),
   });
@@ -201,33 +266,50 @@
       let round = 0, cur = C.rnd(n);
       (function next() {
         round++;
-        const it = C.draw('subasta', pool);
+        const it = estimateDraw('subasta', pool, s);
         const scale = C.numberScale([it]);
         let bid = null, bidder = -1;
+        const history = [];
         (function turn() {
           let clock = null, settled = false;
           const limit = scale.limit ?? scale.max, canRaise = bid == null || bid < limit;
-          const d = dialFor(it, scale, bid), err = h('p', { class: 'warn' });
+          const d = dialFor(it, scale, bid), err = h('p', { class: 'warn', role: 'status' });
           const increment = isPercent(it) ? [0.1, 1, 5] : [1, 10, 100, 1000].map((n) => n * Math.max(1, Math.pow(10, Math.floor(Math.log10(bid || 1)) - 2)));
+          let subtract = false;
+          const steps = increment.map((step) => btn('+' + C.num(step), () => {
+            const base = d.value() ?? bid ?? scale.min;
+            d.set(subtract ? Math.max(bid ?? scale.min, base - step) : base + step);
+            err.textContent = '';
+          }, 'small'));
+          const direction = h('button', { type: 'button', class: 'chip', 'aria-pressed': 'false', onclick: () => {
+            subtract = !subtract;
+            direction.classList.toggle('on', subtract);
+            direction.setAttribute('aria-pressed', String(subtract));
+            steps.forEach((step, i) => { step.textContent = (subtract ? '−' : '+') + C.num(increment[i]); });
+          } }, 'Restar');
+          const bidHistory = () => history.length > 0 && h('details', { class: 'card how bid-history' },
+            h('summary', null, 'Ver pujas (' + history.length + ')'),
+            h('ol', null, history.map(([player, value]) => h('li', null, P[player] + ' · ' + C.num(value) + ' ' + it[2]))));
           const challenge = () => {
             if (settled) return; settled = true; if (clock) clock.stop(); C.commit();
             const ok = it[1] >= bid, win = ok ? bidder : cur, lose = ok ? cur : bidder, last = round >= s.rounds;
             pts[win]++; cur = lose;
-            ctx.progress = { names: P.slice(), points: pts.slice(), unit: ' pts', type: 'competitive', complete: false };
             ctx.show(h('div', { class: 'center' }, h('div', { class: 'card q' }, h('small', null, it[0]), sol(it[1], it[2])),
               h('h2', null, ok ? P[win] + ' no se había pasado' : P[lose] + ' se había pasado'),
               h('p', { class: 'lead' }, 'La cifra real ' + (ok ? 'alcanza' : 'no alcanza') + ' la apuesta de ' + sol(bid, it[2]) + '. Punto para ' + P[win] + '.'),
-              C.sourceNote(it[0]), !last && C.penalty(P[lose]), last ? ctx.finish(P, pts, ' pts') : btn('Siguiente ronda', next, 'primary big')));
+              bidHistory(), C.sourceNote(it[0]), !last && C.penalty(P[lose]), last ? ctx.finish(P, pts, ' pts') :
+                [C.roundStandings(ctx, P, pts, ' pts'), C.nextRound(ctx, 'Siguiente ronda', next)]));
           };
           if (s.decision) clock = C.clock(ctx, s.decision, () => {
             if (bid != null) challenge(); else { settled = true; cur = (cur + 1) % n; turn(); }
           });
-          ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, 'Ronda ' + round + ' de ' + s.rounds), qCard(it),
+          ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, 'Ronda ' + round + ' de ' + s.rounds), qCard(it, null, true),
             clock && clock.el,
             bid == null ? h('p', { class: 'lead' }, 'Abre la subasta ' + P[cur] + '.') : h('div', { class: 'card pen' }, h('small', null, 'Apuesta de ' + P[bidder]), 'Al menos ' + sol(bid, it[2])),
+            bidHistory(),
             bid != null && h('h2', null, 'Le toca a ' + P[cur]), canRaise && d.el, err,
             bid != null && clock && h('p', { class: 'muted small' }, 'Si acaba el tiempo, desafías la puja anterior.'),
-            canRaise && h('div', { class: 'chips' }, increment.map((step) => btn('+' + C.num(step), () => d.set((d.value() || 0) + step), 'small'))),
+            canRaise && h('div', { class: 'chips bid-adjust', role: 'group', 'aria-label': 'Ajuste rápido de la puja' }, steps, direction),
             !canRaise && h('p', { class: 'lead' }, 'La puja ha alcanzado el máximo.'),
             bid == null && btn('⏭️ Ya la conocemos: otra pregunta', () => { if (clock) clock.stop(); C.skip('subasta'); round--; next(); }, 'small'),
             canRaise && btn(bid == null ? 'Apostar' : 'Subir la apuesta', () => {
@@ -235,6 +317,7 @@
               if (v == null || (bid != null && v <= bid)) { err.textContent = bid == null ? 'Marca tu apuesta en la barra.' : 'Tu cifra tiene que superar ' + C.big(bid) + '.'; return; }
               if (settled) return; settled = true; if (clock) clock.stop();
               bid = v; bidder = cur; cur = (cur + 1) % n;
+              history.push([bidder, bid]);
               turn();
             }, 'primary big'),
             bid != null && btn('¡Te has pasado! Desafiar a ' + P[bidder], challenge, !canRaise ? 'primary big' : 'no big')));

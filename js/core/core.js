@@ -107,14 +107,16 @@
   C.legacyId = (it) => hash(typeof it === 'string' ? it : JSON.stringify(it));
   const idOf = (it) => C.cardId ? C.cardId(it) : C.legacyId(it);
   C.lastDrawn = {};
-  const seenMem = {}, pending = {};
+  const seenMem = {}, pending = {}, recentFamilies = [];
   const usedOf = (key) => {
     if (!usedMem[key]) {
       const old = store.get('used:' + key, []);
       usedMem[key] = C.unique(old.map((id) => key === 'facts' && C.resolveFactId ? C.resolveFactId(id) : C.resolveCardId ? C.resolveCardId(id) : id));
       if (key === 'facts' && !store.get('factsMigration', false)) {
-        const pairs = Object.values(C.content.cifras).flat();
-        const singles = C.estimatePool({ cats: Object.keys(C.content.cifras).concat(Object.keys(C.content.estimaciones)) });
+        const pairs = Object.values(C.content.cifras).flat()
+          .concat(Object.values(C.impostorCifras || {}).flat(), C.factualArchive?.pairs || []);
+        const singles = C.estimatePool({ cats: Object.keys(C.content.cifras).concat(Object.keys(C.content.estimaciones)) })
+          .concat(C.factualArchive?.singles || []);
         for (const [game, pool] of [['cifras', pairs], ['aojo', singles], ['subasta', singles]]) {
           const played = usedOf(game);
           pool.filter((item) => played.includes(idOf(item))).forEach((item) => usedMem.facts.push(...C.factsOf(item)));
@@ -174,7 +176,22 @@
       }
       if (!free.length) free = pool;
     }
-    const it = pick(free), id = idOf(it);
+    const familyOf = ['aojo', 'subasta'].includes(key) && C.estimateFamily;
+    let it;
+    if (familyOf || opts?.weight) {
+      const weights = free.map((card) => {
+        const family = familyOf ? familyOf(card) : null;
+        const repeats = recentFamilies.filter((recent) => recent === family).length;
+        return (opts?.weight?.(card, family) ?? 1) * 0.3 ** repeats;
+      });
+      let draw = Math.random() * weights.reduce((sum, weight) => sum + weight, 0);
+      it = free.find((_, index) => (draw -= weights[index]) < 0) || free[free.length - 1];
+    } else it = pick(free);
+    if (familyOf) {
+      recentFamilies.push(familyOf(it));
+      if (recentFamilies.length > 3) recentFamilies.shift();
+    }
+    const id = idOf(it);
     seenMem[key].push(id);
     pending[key] = { id, keep, facts: shared(key) ? C.factsOf(it) : [] };
     C.lastDrawn[key] = { id, value: it };
@@ -194,7 +211,10 @@
     return chosen;
   };
   C.forget = (key) => { usedMem[key] = []; seenMem[key] = []; delete pending[key]; store.set('used:' + key, []); if (shared(key)) { usedMem.facts = []; store.set('used:facts', []); } };
-  C.resetDeckMemory = () => [usedMem, seenMem, pending].forEach((mem) => Object.keys(mem).forEach((key) => delete mem[key]));
+  C.resetDeckMemory = () => {
+    [usedMem, seenMem, pending].forEach((mem) => Object.keys(mem).forEach((key) => delete mem[key]));
+    recentFamilies.length = 0;
+  };
 
   /* ---------- Sonido y vibración ---------- */
   let actx = null;
@@ -347,11 +367,14 @@
   C.pickGrid = (names, onPick, extra) =>
     h('div', { class: 'pgrid' }, names.map((n, i) => btn(n, () => onPick(i, n))), extra);
 
-  C.scores = function (names, pts, unit) {
-    const rows = names.map((n, i) => [n, pts[i] || 0]).sort((a, b) => b[1] - a[1]);
-    const top = rows.length ? rows[0][1] : 0, distinct = new Set(pts).size > 1;
-    return h('div', { class: 'card scores' }, rows.map(([n, p]) =>
-      h('div', { class: 'score' + (p === top && distinct ? ' top' : '') }, h('span', null, (p === top && distinct ? '👑 ' : '') + n), h('b', null, C.num(p) + (unit === ' pts' && p === 1 ? ' pt' : unit || '')))));
+  C.scores = function (names, pts, unit, options = {}) {
+    const rank = C.ranking(names, pts, options.lower);
+    return h('div', { class: 'card scores' }, rank.order.map(([name, points, place]) => {
+      const top = place === 1 && !rank.tied && options.type !== 'cooperative';
+      return h('div', { class: 'score' + (top ? ' top' : '') },
+        h('span', null, options.places && place + '. ', top ? '👑 ' : '', name),
+        h('b', null, C.num(points) + (unit === ' pts' && points === 1 ? ' pt' : unit === ' vidas' && points === 1 ? ' vida' : unit || '')));
+    }));
   };
 
   /* Cifras grandes en notación compacta: K (mil), M (millón), B (mil millones), T (billón). */
@@ -636,8 +659,10 @@
         const first = settings.find((option) => !['background', 'holdReveal'].includes(option.key));
         if (first) mainKeys.add(first.key);
       }
-      if (g.id === 'bomba') ['fuse', 'visible', 'tick'].forEach((key) => mainKeys.add(key));
+      if (g.id === 'bomba') ['fuse', 'visible', 'tick', 'bombDifficulty'].forEach((key) => mainKeys.add(key));
       if (g.id === 'charadas' && s.format === 'cuatro') mainKeys.add('deckSource');
+      if (g.id === 'espia') mainKeys.add('civilRoles');
+      if (g.id === 'fiesta') ['ending', 'minutes'].forEach((key) => mainKeys.add(key));
       settings.forEach((o) => {
         let ctl;
         if (o.type === 'toggle')
@@ -661,7 +686,12 @@
               onclick: () => { s.cats = on ? s.cats.filter((x) => x !== c.id) : s.cats.concat(c.id); changed(); } },
               c.label + (c.spicy ? ' 🌶️ +18' : ''), g.id !== 'fiesta' && h('span', { class: 'category-count', 'aria-label': count + ' tarjetas disponibles' }, count));
           })))), 'cats');
-      if (g.presets) top.unshift(focusable(h('div', { class: 'chips' }, g.presets.map((preset) => btn(preset.label, () => { Object.assign(s, preset.settings); changed(); }, 'small'))), 'preset'));
+      if (g.presets) top.unshift(focusable(h('div', { class: 'chips' }, g.presets.map((preset) => btn(preset.label, () => {
+        Object.assign(s, preset.settings);
+        const preview = sbox.querySelector('.setup-preview');
+        if (preview) preview.open = true;
+        changed();
+      }, 'small'))), 'preset'));
       let editor = null;
       if (g.teamBased && (s.teams || s.mode === 'equipos' || s.format === 'cuatro')) {
         editor = focusable(C.teamEditor(C.playerNames(g, cfg.players), s, () => changed()), 'team');
@@ -826,9 +856,9 @@
         h('p', { class: 'lead' }, pts[0] + ' de ' + options.total + ' aciertos'),
         C.shareBtn(this.game.name, [names[0], pts[0] + ' de ' + options.total + ' aciertos'], this.game.color), this.endBar());
         return h('div', { class: 'center' }, h('h2', null, options.type === 'cooperative' ? 'Resultado del grupo' : rank.tied ? 'Empate total' : rank.winners.join(' y ') + (rank.winners.length > 1 ? ' ganan' : ' gana')),
-          h('p', { class: 'muted' }, options.type === 'cooperative' ? 'Puntuación conjunta · sin victoria individual' : rank.tied ? 'Todos habéis acabado con la misma puntuación.' : 'Clasificación final'), C.scores(names, pts, unit),
+          h('p', { class: 'muted' }, options.type === 'cooperative' ? 'Puntuación conjunta · sin victoria individual' : rank.tied ? 'Todos habéis acabado con la misma puntuación.' : 'Clasificación final'), C.scores(names, pts, unit, { ...options, places: options.type !== 'cooperative' }),
           options.type !== 'cooperative' && rank.losers.length > 0 && C.penalty(pick(rank.losers)),
-          C.shareBtn(this.game.name, rank.order.map(([n, p], i) => (i + 1) + '. ' + n + ' · ' + p + (unit || '')), this.game.color), this.endBar());
+          C.shareBtn(this.game.name, rank.order.map(([n, p, place]) => place + '. ' + n + ' · ' + p + (unit || '')), this.game.color), this.endBar());
       },
     };
     function stop() {
@@ -869,6 +899,11 @@
       if (!spicy && g.id === 'yonunca' && cfg.s.rule === 'beber') cfg.s.rule = 'dedo';
     }
     if (party) {
+      if (party.teamGames) {
+        if (g.id === 'charadas') { cfg.s.format = 'cuatro'; cfg.s.startTeam = 0; }
+        if (g.id === 'prohibidas') cfg.s.teams = true;
+        if (['contrasena', 'pistaunica'].includes(g.id)) cfg.s.mode = 'equipos';
+      }
       if (party.format !== 'full' && ['cinco', 'invento', 'charadas', 'prohibidas', 'contrasena', 'onda', 'apuesto'].includes(g.id)) cfg.s.rounds = 1;
       const minimal = party.interaction === 'public' || party.phone === 'minimal' && party.interaction !== 'private';
       if (minimal) {
@@ -916,10 +951,16 @@
       onExit: (f) => { cleanup.add(f); return () => cleanup.delete(f); },
       turn: () => {
         if (!active) return true;
+        if (n > 0 && sub.cutPartyRound()) return true;
         if (activity() && ++n > limit && ctx.s.format !== 'full') { advance(true); return true; }
         return false;
       },
-      again: () => { if (leave(true)) C.sub(ctx, g, limit, done); },
+      cutPartyRound: () => {
+        if (!ctx.partyTimeUp?.()) return false;
+        if (leave(activity())) ctx.endParty();
+        return true;
+      },
+      again: () => { if (leave(true)) { if (ctx.partyTimeUp?.()) ctx.endParty(); else C.sub(ctx, g, limit, done); } },
       show(...nodes) { if (active && ctx.alive) ctx.show.call(sub, ...nodes); },
     });
     const unhook = ctx.onExit(() => leave(false));
@@ -940,7 +981,7 @@
       return h('div', { class: 'stack endbar' }, btn('Siguiente juego', () => advance(true), 'primary big'),
         h('div', { class: 'row2' }, btn('Repetir', sub.again), btn('Terminar fiesta', () => { if (leave(true)) ctx.endParty(); })));
     };
-    ctx.setTools((activity() || g.id === 'azar') && btn('Actividad terminada', () => advance(true), 'small'), btn('Saltar al siguiente juego', () => advance(false), 'small'), btn('Terminar fiesta', () => { if (leave(false)) ctx.endParty(); }, 'small'));
+    ctx.setTools(ctx.partyTimeNotice, (activity() || g.id === 'azar') && btn('Actividad terminada', () => advance(true), 'small'), btn('Saltar al siguiente juego', () => advance(false), 'small'), btn('Terminar fiesta', () => { if (leave(false)) ctx.endParty(); }, 'small'));
     ctx.setTitle('🎉 ' + g.emoji + ' ' + g.name, g.color);
     C.currentContext = sub;
     C.run(() => g.play(sub), sub);
@@ -1042,7 +1083,7 @@
   function credits() {
     const list = C.content.creditos || [];
     page('Créditos de las fotos',
-      h('p', { class: 'muted' }, 'Las fotos de «Precio justo» vienen de Wikimedia Commons y son de dominio público o tienen licencia libre. Gracias a sus autores.'),
+      h('p', { class: 'muted' }, 'Las fotos vienen de Wikimedia Commons y son de dominio público o tienen licencia libre. Las fichas enlazadas indican la licencia y el archivo original.'),
       h('div', { class: 'stack' }, list.map(([src, what, who, lic, url]) => h('div', { class: 'card credit' },
         h('img', { src, alt: '', loading: 'lazy' }),
         h('div', null, h('strong', null, what), h('br'), h('span', { class: 'small' }, (who || 'Autor desconocido') + ' · ' + lic), h('br'),

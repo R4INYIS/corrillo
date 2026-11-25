@@ -36,12 +36,12 @@ test('todos los bancos conservan su formato y no tienen duplicados dentro de una
 test('todos los datos factuales tienen referencia, fecha, contexto y precisión', () => {
   const { C } = loadApp();
   const size = (bank) => Object.values(C.content[bank]).flat().length;
-  assert.equal(size('cifras'), 60);
-  assert.equal(size('estimaciones'), 54);
+  assert.equal(size('cifras'), 52);
+  assert.equal(size('estimaciones'), 61);
   assert.equal(size('invento'), 94);
   assert.equal(size('quienlodijo'), 86);
   assert.equal(size('castigos'), 66);
-  assert.equal(C.sources.length, 338);
+  assert.equal(C.sources.length, 357);
   for (const bank of ['cifras', 'estimaciones', 'precios', 'invento']) {
     for (const item of Object.values(C.content[bank]).flat()) {
       const questions = bank === 'cifras' ? [item[0], item[3]] : bank === 'invento' ? [item.split('|')[1]] : [item[0]];
@@ -73,6 +73,86 @@ test('el catálogo cubre los 28 juegos y todas las categorías seleccionables co
       assert.ok(decks.some((d) => d.pool.length), g.id + ':' + cat.id);
     }
   }
+});
+
+test('Precio justo ofrece los seis formatos revisados con identificadores estables', () => {
+  const { C } = loadApp();
+  const game = C.games.find(({ id }) => id === 'precio');
+  const cards = C.decks(game, C.loadCfg(game).s)[0].pool;
+  assert.equal(cards.length, 98);
+  assert.ok(cards.every(([title]) => !title.includes('1 centavo magenta')));
+  const counts = { cestas: 7, planes: 8, reparaciones: 2, diferencias: 4, proyectos: 1, 'de-epoca': 7 };
+  assert.equal(C.priceCategories.length, Object.keys(counts).length);
+  for (const { id } of C.priceCategories) {
+    const deck = C.decks(game, { ...C.loadCfg(game).s, cats: [id] })[0].pool;
+    assert.equal(deck.length, counts[id]);
+    for (const item of deck) {
+      assert.match(C.cardId(item), /^c\d+$/);
+      assert.ok(item[2] && item[6] && C.priceMeta[item[0]]?.family);
+      const caps = [0, 0.5, 0.99].map((draw) => C.numberScale([item], () => draw).max);
+      assert.equal(new Set(caps).size, 3);
+      assert.ok(caps.every((cap) => cap >= item[1] && cap < 1e12));
+    }
+  }
+  const airport = C.content.precios.planes.find(([title]) => title.includes('metro al aeropuerto'));
+  assert.equal(C.cardId(airport), 'c03646');
+  const newspaper = C.content.precios['de-epoca'].find(([title]) => title.includes('The World'));
+  assert.equal(newspaper[2], 'centavos de dólar');
+  assert.equal(C.numberScale([newspaper], () => 0).max, 10000);
+});
+
+test('la curación conserva mitades aprobadas, depura El Espía e ilustra las nuevas estimaciones', () => {
+  const { C } = loadApp();
+  const game = C.games.find((item) => item.id === 'aojo');
+  const deck = C.estimatePool({ cats: game.cats.map(({ id }) => id) });
+  const titles = deck.map(([title]) => title);
+  for (const title of [/hermanos Wright/, /Moscú–Vladivostok/, /Mulhacén/, /GSM/, /Vine/, /plátano crudo/, /paracaidista/, /latidos.*treinta|late un corazón en treinta/, /azulejos recubren/, /se estableció el curso del Colorado/]) {
+    assert.ok(!titles.some((question) => title.test(question)), String(title));
+  }
+  for (const title of [/El cantor de jazz/, /mide el Nilo/, /altura tiene el Teide/, /Nutella/, /Avlo/, /Oceanogràfic/]) {
+    assert.ok(titles.some((question) => title.test(question)), String(title));
+  }
+  assert.equal(titles.filter((title) => title.includes('Everest')).length, 1);
+  assert.equal(titles.filter((title) => title.includes('Estatua de la Libertad')).length, 2);
+  const places = Object.values(C.content.espia).flat();
+  for (const item of ['Aula magna', 'Reprografía', 'Sala de estudio 24 horas', 'Mercado de abastos', 'Romería']) assert.ok(!places.includes(item), item);
+  assert.ok(Object.values(C.content.impostor).flat().some((item) => item.startsWith('Mercado de abastos|')));
+  for (const [title, [file, alt]] of Object.entries(C.estimatePhotos)) {
+    assert.ok(titles.includes(title), title);
+    assert.ok(alt.trim() && fs.existsSync(path.join(ROOT, file)), file);
+    assert.ok(C.content.creditos.some(([source]) => source === file), file);
+  }
+});
+
+test('las parejas de Impostor se equilibran sin cambiar las preguntas de A ojo ni sus identificadores', () => {
+  const { C } = loadApp();
+  const game = C.games.find((item) => item.id === 'cifras');
+  const settings = C.loadCfg(game).s;
+  const [deck] = C.decks(game, settings);
+  const pairs = deck.pool, original = Object.values(C.content.cifras).flat();
+  const allTopics = C.unique(Object.keys(C.content.cifras).concat(Object.keys(C.content.estimaciones)));
+  const estimates = new Map(C.estimatePool({ cats: allTopics }).map((item) => [item[0], item]));
+  const titles = new Set();
+  for (const pair of pairs) {
+    assert.notEqual(pair[1], pair[4]);
+    assert.match(C.cardId(pair), /^c\d+$/);
+    for (const offset of [0, 3]) {
+      const title = pair[offset];
+      assert.ok(!titles.has(title), title);
+      titles.add(title);
+      assert.deepEqual(pair.slice(offset, offset + 3), estimates.get(title).slice(0, 3));
+    }
+  }
+  assert.equal(pairs.length, original.length);
+  const close = (items) => items.filter((row) => row[2] && row[5] && Math.max(row[1], row[4]) <= 1.5 * Math.min(row[1], row[4])).length;
+  assert.ok(close(pairs) < close(original) / 2);
+  for (const title of ['Revolución francesa', 'primera parte de «El Quijote»']) {
+    assert.ok(pairs.includes(original.find((pair) => pair[0].includes(title))));
+  }
+  const buzz = [...estimates.values()].find(([title]) => title.includes('Volkswagen ID. Buzz'));
+  assert.ok(!buzz[0].includes('con sus cinco plazas en uso'));
+  const old = [buzz[0].replace('2022?', '2022 con sus cinco plazas en uso?'), ...buzz.slice(1)];
+  assert.equal(C.cardId(buzz), C.cardId(old));
 });
 
 test('la caché incluye scripts, estilos, manifest, iconos y todas las fotos y créditos', () => {

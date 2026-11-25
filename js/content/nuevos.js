@@ -116,7 +116,6 @@
       ['El programa Apolo', 25800000000, '$', 0, 0, '🌕', 'Coste total en dólares de la época (1960–1973)', 'img/precios/apolo.jpg'],
       ['El telescopio espacial James Webb', 10000000000, '$', 0, 0, '🔭', 'Coste aproximado hasta su lanzamiento (2021)', 'img/precios/webb.jpg'],
       ['El Códice Leicester de Leonardo', 30800000, '$', 0, 0, '📜', 'Cuaderno de Leonardo subastado en 1994', 'img/precios/codice.jpg'],
-      ['El sello «1 centavo magenta» de la Guayana Británica', 9500000, '$', 0, 0, '✉️', 'El sello más caro del mundo, subastado en 2014', 'img/precios/sello.jpg'],
       ['«Sue», el esqueleto de T. rex', 8400000, '$', 0, 0, '🦖', 'Subastado en 1997 y expuesto en el Field Museum de Chicago', 'img/precios/sue.jpg'],
       ['Un Ford Modelo T', 850, '$', 0, 0, '🚗', 'Precio de salida en 1908', 'img/precios/modelt.jpg'],
     ],

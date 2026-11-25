@@ -136,8 +136,30 @@
   C.estimateTopics = [
     { id: 'deporte', label: 'Deporte', text: /baloncesto|balón|Messi|Barça|fútbol|maratón|estadio|Usain Bolt|olímpic/i },
     { id: 'espacio', label: 'Astronomía', text: /Tierra a la Luna|del Sol|solar|universo|Venus|Neptuno|Marte|Saturno|Júpiter/i },
-    { id: 'geografia', label: 'Geografía y lugares', text: /municipios|Everest|cascada|Burj Khalifa|Gran Cañón|océano|Sahara|superficie terrestre|Estatua de la Libertad|Torre Eiffel/i },
+    { id: 'geografia', label: 'Geografía y lugares', text: /municipios|Everest|cascada|Burj Khalifa|Gran Cañón|océano|Sahara|superficie terrestre|Estatua de la Libertad|Torre Eiffel|San Mamés|Oceanogràfic|London Eye|Sagrada Familia|Museo del Prado/i },
   ];
+  const estimateFamilies = [
+    ['planetas', 'Planetas', /planeta|Mercurio|Venus|Marte|Júpiter|Saturno|Urano|Neptuno|Tierra al Sol/i],
+    ['eiffel', 'Torre Eiffel', /Torre Eiffel/i],
+    ['libertad', 'Estatua de la Libertad', /Estatua de la Libertad/i],
+    ['canon', 'Gran Cañón', /Gran Cañón|río Colorado/i],
+    ['puentes', 'Puentes y túneles', /puente|túnel|Eurotúnel/i],
+    ['aviones', 'Aviones', /Airbus|Boeing|necesita un avión|aviación/i],
+    ['acuarios', 'Acuarios', /Oceanogràfic|Oceanário|acuario/i],
+    ['atracciones', 'Atracciones', /London Eye|PortAventura|montaña rusa/i],
+    ['aforos', 'Aforos y plazas', /plazas|espectadores|pasajeros|aforo|caben/i],
+    ['espacio', 'Espacio', /Luna|vía láctea|galaxia|universo|astronómic|año[s]? luz/i],
+    ['cuerpo', 'Cuerpo humano', /cuerpo humano|huesos|cerebro|neuronas|corazón|piel|sangre|persona adulta|dientes/i],
+    ['deporte', 'Deporte', C.estimateTopics[0].text],
+    ['geografia', 'Geografía', C.estimateTopics[2].text],
+    ['medidas', 'Medidas y distancias', /mide|altura|anchura|envergadura|longitud|distancia/i],
+    ['fechas', 'Fechas y antigüedad', /en qué año|hace cuántos años/i],
+    ['poblacion', 'Población', /habitantes|población/i],
+    ['internet', 'Internet y tecnología', /internet|vídeo|Instagram|YouTube|Google|TikTok|Wikipedia|ChatGPT|WhatsApp/i],
+    ['comida', 'Comida y bebida', /kcal|calorías|Nutella|alimento|pizza/i],
+  ];
+  C.estimateFamily = ([question]) => estimateFamilies.find(([, , pattern]) => pattern.test(question))?.[0] || 'otras';
+  C.estimateFamilyLabels = Object.fromEntries(estimateFamilies.map(([id, label]) => [id, label]));
   C.estimatePool = (s) => {
     const selected = C.estimateTopics.filter((topic) => s.cats.includes(topic.id));
     const themed = selected.length ? estimateCards(C.unique(Object.keys(C.content.cifras).concat(Object.keys(C.content.estimaciones))))
@@ -145,6 +167,27 @@
     return C.unique(estimateCards(s.cats).concat(themed));
   };
   C.usesCategories = (g, s) => !(g.id === 'impostor' && s.mode === 'parecida' || g.id === 'charadas' && s.format === 'cuatro' && s.deckSource === 'custom');
+  const broadBomb = new Set(['Frutas', 'Partes del cuerpo', 'Prendas de ropa', 'Cosas que hay en una cocina', 'Medios de transporte',
+    'Cosas que llevas a la playa', 'Muebles', 'Bebidas', 'Animales con cuatro patas', 'Juguetes', 'Cosas redondas', 'Postres',
+    'Capitales del mundo', 'Instrumentos musicales', 'Marcas de coches', 'Películas de animación', 'Series de televisión', 'Videojuegos',
+    'Cantantes o grupos', 'Juegos de mesa', 'Deportes con pelota', 'Platos de restaurante', 'Cosas que dan miedo', 'Cosas que hacen ruido',
+    'Cosas que caben en un bolsillo', 'Excusas para llegar tarde']);
+  const strictBomb = new Set(['Planetas y cuerpos del sistema solar', 'Elementos químicos', 'Monedas del mundo',
+    'Pintores, escritores o músicos clásicos', 'Huesos y órganos del cuerpo', 'Ciudades con playa',
+    'Canciones del verano', 'Cosas que se hacen en una feria', 'Palabras que empiezan por «des-»',
+    'Palabras que terminan en «-ción»', 'Palabras que riman con «sol»', 'Palabras con cinco letras', 'Profesiones con uniforme']);
+  C.bombDifficulty = (card) => broadBomb.has(card) ? 'broad' : strictBomb.has(card) ? 'strict' : null;
+  C.bombPool = (s) => {
+    const pool = C.pool(C.content.bomba, s.cats);
+    return !s.bombDifficulty || s.bombDifficulty === 'all' ? pool :
+      pool.filter((card) => C.bombDifficulty(card) === s.bombDifficulty || s.cats.includes('custom') && C.content.bomba.custom?.includes(card));
+  };
+  const mimeAndSounds = new Set(['Elefante', 'Serpiente', 'Gallina', 'Mono', 'Rana', 'Caballo', 'Gato', 'Abeja', 'Foca', 'Burro', 'Mosquito', 'Búho',
+    'Tocar la guitarra', 'Lavarse los dientes', 'Freír un huevo', 'Estornudar', 'Escribir a máquina', 'Pasear al perro', 'Aplaudir',
+    'Bombero', 'Dentista', 'Carpintero', 'Aspiradora', 'Microondas', 'Tijeras', 'Secador', 'Lavadora', 'Trompeta', 'Martillo',
+    'Despertador', 'Cafetera', 'Globo', 'Batidora', 'Tostadora', 'Cepillo de dientes', 'Zombi', 'Robot', 'Fantasma', 'Hombre lobo',
+    'Tocar el bajo', 'Tocar la armónica', 'Tocar los platillos', 'Dar un golpe de tenis']);
+  C.cuatroActable = (card) => mimeAndSounds.has(card);
   C.cuatroPool = (s) => {
     const factory = s.deckSource === 'custom' ? [] : C.pool(C.content.charadas, s.cats.filter((id) => id !== 'custom'));
     const custom = s.deckSource === 'catalog' ? [] : C.content.charadas.custom || [];
@@ -155,8 +198,10 @@
     if (g.id === 'verdadreto') return ['verdad', 'reto'].map((kind) => ({ key: 'vr-' + kind, label: kind === 'verdad' ? 'Verdades' : 'Retos', pool: C.pool(C.content.verdadreto[kind], s.cats), optional: true }));
     if (g.id === 'impostor' && s.mode === 'parecida') return [{ key: 'impostor-pares', label: 'Parejas', pool: C.content.impostorPares }];
     if (g.id === 'charadas' && s.format === 'cuatro') return [{ key: 'cuatro', label: 'Mazo de Cuatro rondas', pool: C.cuatroPool(s), optional: true }];
+    if (g.id === 'bomba') return [{ key: 'bomba', label: 'Tarjetas', pool: C.bombPool(s) }];
     const key = g.id, bank = { precio: 'precios' }[key] || key;
-    const pool = ['aojo', 'subasta'].includes(key) ? C.estimatePool(s).filter((x) => key !== 'subasta' || x[2] || x[3] < 500) : C.pool(C.content[bank], s.cats);
+    const content = key === 'cifras' && C.impostorCifras ? C.impostorCifras : C.content[bank];
+    const pool = ['aojo', 'subasta'].includes(key) ? C.estimatePool(s).filter((x) => key !== 'subasta' || x[2] || x[3] < 500) : C.pool(content, s.cats);
     return [{ key, label: 'Tarjetas', pool, repeat: key === 'onda' }];
   };
 

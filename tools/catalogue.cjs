@@ -25,6 +25,7 @@ function visit(value) {
   } else if (value && typeof value === 'object') Object.values(value).forEach(visit);
 }
 visit(C.content);
+visit(C.impostorCifras);
 for (const pair of C.unique(Object.values(C.content.cifras).flat())) {
   ensure(pair[0]); ensure(pair[3]);
   ensure([pair[0], pair[1], pair[2], pair[6], pair[7]]);

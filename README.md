@@ -73,7 +73,7 @@ El panel de partida permite cambiar sonido/vibración, pausar y consultar reglas
 
 **Datos y preferencias** incluye modo invitado sin autoguardado, borrado selectivo, exportación e informes locales sobre tarjetas. Un enlace prepara una issue de GitHub: el usuario decide publicarla allí con su cuenta; la app no envía informes automáticamente.
 
-Los **338 datos factuales** (120 preguntas de cifras, 54 estimaciones, 70 precios y 94 afirmaciones V/F) tienen referencia, fecha, contexto y precisión en `Corrillo.sources`. Se distinguen estimaciones publicadas, precios de lanzamiento, acuerdos y subastas. Las seis categorías V/F están equilibradas. El historial factual compartido entre A ojo, Subasta e Impostor de cifras viene activado y migra el historial anterior; se puede usar por separado.
+Los **357 datos factuales** (104 preguntas de cifras, 61 estimaciones, 98 precios y 94 afirmaciones V/F) tienen referencia, fecha, contexto y precisión en `Corrillo.sources`. Se distinguen estimaciones publicadas, precios de lanzamiento, acuerdos y subastas. Las seis categorías V/F están equilibradas. El historial factual compartido entre A ojo, Subasta e Impostor de cifras viene activado y migra el historial anterior; se puede usar por separado.
 
 La caché sirve una versión coherente de la aplicación; las fotos se descargan aparte. Una foto ausente tiene alternativa visual y no impide usar los otros juegos sin conexión. El menú informa de las fotos pendientes y permite reintentarlas.
 

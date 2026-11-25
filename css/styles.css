@@ -132,6 +132,11 @@ button { cursor: pointer; }
 .score { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1.5px dashed #d9d3c4; }
 .score:first-child { border-top: 0; }
 .score.top { font-weight: 900; }
+.round-standings > p { margin: 0 0 6px; font-weight: 700; }
+.round-standings .scores { margin-top: 8px; box-shadow: none; border: 0; padding: 0 4px; }
+.bid-history { text-align: left; }
+.bid-adjust { justify-content: center; }
+.bid-adjust .btn, .bid-adjust .chip { min-height: 44px; }
 .endbar { margin-top: 8px; }
 .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; width: 100%; text-align: left; }
 .item { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--paper); border: 2px solid var(--ink); border-radius: 14px; padding: 10px 14px; }
@@ -299,6 +304,10 @@ textarea.textin { resize: vertical; font: inherit; line-height: 1.4; }
 .dial-num { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 900; cursor: pointer; padding: 4px 10px; }
 .dial-manual { margin: 15px 0 0; text-align: left; }
 .dial-exact { margin-top: 10px; }
+.dial .btn, .dial-manual .textin { color: var(--ink); }
+.dial .btn:focus-visible { outline-color: var(--neon); }
+.dial-manual .muted { color: #a9a3d6; }
+.dial-manual .warn { color: #ff988c; }
 .note-distribution { width: 100%; }
 .note-distribution meter { flex: 1; width: 60%; }
 .wl-guess { text-anchor: middle; dominant-baseline: middle; fill: #242037; stroke: #fff; stroke-width: 2; paint-order: stroke; font-size: 9px; font-weight: 900; }

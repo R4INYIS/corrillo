@@ -9,6 +9,35 @@
     });
   });
   [
+    ['cosas que no deberías buscar en internet en el trabajo', 'búsquedas inapropiadas en el trabajo'],
+    ['cosas que hay en la nevera de un piso de estudiantes', 'cosas en una nevera de estudiantes'],
+    ['cosas que no dirías en una entrevista de trabajo', 'frases que arruinan una entrevista'],
+    ['cosas que hacen que alguien te deje de gustar', 'cosas que te quitan el flechazo'],
+    ['cosas que hace alguien que ha bebido de más', 'señales de que alguien ha bebido de más'],
+    ['frases que dice un profesor el primer día', 'frases de profe el primer día'],
+    ['cosas que no deberías decir en un funeral', 'frases fuera de lugar en un funeral'],
+    ['temas de conversación en la cola del baño', 'temas para la cola del baño'],
+    ['cosas que no se le regalan a una suegra', 'malos regalos para tu suegra'],
+    ['cosas que no dirías en una primera cita', 'frases que arruinan una primera cita'],
+    ['tipos de compañero de trabajo en grupo', 'tipos de compañero en un trabajo en grupo'],
+  ].forEach(([before, after]) => rewrite('cinco', before, after));
+  C.content.cinco.facil.push('cosas que se enchufan', 'comidas que se comen con la mano', 'ruidos de una cocina', 'cosas con cremallera', 'cosas que ruedan', 'cosas que se derriten');
+  C.content.prefieres.clasico.push(
+    'Llegar media hora pronto y esperar solo|Llegar diez minutos tarde y que te esperen todos',
+    'Compartir vacaciones con amigos en un piso pequeño cerca de todo|Tener tu habitación en una casa lejos y depender del coche',
+    'Que te avisen con una semana de todos los planes|Poder apuntarte a cualquier plan espontáneo aunque a veces se cancele',
+    'En un viaje, elegir el itinerario y organizarlo todo|Dejar que otro decida y adaptarte a lo que toque',
+    'Que un amigo te diga en el momento que le ha molestado tu broma|Que te lo explique al día siguiente con calma',
+    'Salir a cenar a tu sitio favorito con pocos amigos|Probar un sitio que no te convence para que pueda venir todo el grupo');
+  C.content.detallazo.convivencia.push(
+    'Tu compañero de piso cocina para los dos cuando te toca llegar tarde y te pregunta antes si quieres cenar.',
+    'Tu compañero de piso repone el café que acabó, aunque no era su turno de hacer la compra.',
+    'Tu pareja organiza una comida con tus amigos para celebrar que has acabado los exámenes, tras preguntarte si te apetece.');
+  C.content.detallazo.emocional.push(
+    'Un amigo recuerda el día de una entrevista que te preocupaba y te pregunta cómo ha ido.',
+    'En vuestra tercera cita, la otra persona cambia el plan cuando le cuentas que ese sitio te incomoda.',
+    'Tras una discusión, tu pareja te pregunta si prefieres hablar ahora o tener un rato a solas.');
+  [
     ['¿Cuál es la mejor estación del año?|¿Qué mes del año se hace más largo?', '¿Cuál es la mejor estación del año?|¿Qué estación del año se hace más larga?'],
     ['¿Cuántos países has visitado?|¿Cuántas veces has ido al gimnasio este año?', '¿Cuántos países has visitado?|¿Cuántos países te gustaría visitar en los próximos cinco años?'],
     ['¿Cuántos cafés tomas a la semana?|¿Cuántas veces cocinas a la semana?', '¿Cuántos cafés tomas a la semana?|¿Cuántos cafés pedirías para todo tu grupo de amigos?'],
@@ -94,7 +123,6 @@
   price('Anuncio de 30 segundos en la Super Bowl', 'https://www.cbsnews.com/amp/news/how-much-super-bowl-commercial-cost-2024/', '2024-02-11', 'Referencia de CBS para el espacio publicitario en la edición de 2024; producción excluida.');
   price('«Los jugadores de cartas», de Cézanne', 'https://www.guinnessworldrecords.com/world-records/71413-most-expensive-painting-by-cezanne', 'Venta privada de 2011', 'Cifra publicada por Guinness; una venta privada no tiene un resultado público de subasta.', { 6: 'Cifra publicada por Guinness para la venta privada de 2011; importe no público auditado' });
   price('El Códice Leicester de Leonardo', 'https://www.guinnessworldrecords.com/world-records/most-expensive-manuscript-that-is-illustrated', '1994-11-11', '30.802.500 dólares, redondeados a cien mil; sin ajustar por inflación.');
-  price('El sello «1 centavo magenta» de la Guayana Británica', 'https://www.sothebys.com/en/digital-catalogues/three-treasures-collected-by-stuart-weitzman', '2014-06-17', '9,48 millones de dólares, redondeados a cien mil.', { 6: 'Resultado de la subasta de 2014, redondeado; no su venta posterior de 2021' });
   price('«Sue», el esqueleto de T. rex', 'https://www.deseret.com/1997/10/5/19337864/dinosaur-fossil-sells-for-8-36-million/', '1997-10-04', '8,36 millones con comisión, redondeados a cien mil.');
   price('Un Ford Modelo T', 'https://www.thehenryford.org/collections/explore/articles/fords-model-t', '1908', 'Precio introductorio del Model T según el museo Henry Ford.');
   price('Estados Unidos compra Luisiana a Francia', 'https://www.archives.gov/milestone-documents/louisiana-purchase-treaty', '1803-04-30', 'Importe nominal de la operación histórica, sin ajuste por inflación.');

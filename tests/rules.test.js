@@ -8,7 +8,7 @@ test('las escalas abarcan todas las respuestas con cualquiera de sus topes y no 
   const { C } = loadApp();
   const keys = Object.keys(C.content.cifras).concat(Object.keys(C.content.estimaciones));
   const cards = [...C.estimatePool({ cats: keys }), ...Object.values(C.content.precios).flat()];
-  const pairs = Object.values(C.content.cifras).flat().map((row) =>
+  const pairs = Object.values(C.impostorCifras).flat().map((row) =>
     [0, 3].map((start) => [row[start], row[start + 1], row[start + 2], row[6], row[7]]));
   for (const bundle of [...cards.map((card) => [card]), ...pairs]) {
     for (const random of [0, 0.5, 0.99]) {
@@ -35,6 +35,19 @@ test('primeros empatados ganan salvo empate total, incluso con ceros y negativos
     assert.deepEqual(plain(C.ranking(['A', 'B', 'C'], points).winners), winners);
   }
   assert.deepEqual(plain(C.ranking(['A', 'B'], [1, 2], true).winners), ['A']);
+  assert.deepEqual(plain(C.ranking(['A', 'B', 'C'], [3, 5, 3]).order), [['B', 5, 1], ['A', 3, 2], ['C', 3, 2]]);
+});
+
+test('las estimaciones favorecen familias distintas, incluso al cambiar de juego', () => {
+  const { C, context } = loadApp();
+  const venus = ['¿Cuál es el diámetro de Venus?', 12, 'km', 0, 0];
+  const marte = ['¿Cuál es el diámetro de Marte?', 7, 'km', 0, 0];
+  const eiffel = ['¿Cuánto mide la Torre Eiffel?', 330, 'm', 0, 0];
+  vm.runInContext('Math.random = () => 0', context);
+  assert.equal(C.draw('aojo', [venus, marte, eiffel]), venus);
+  vm.runInContext('Math.random = () => 0.25', context);
+  assert.equal(C.draw('subasta', [marte, eiffel]), eiffel);
+  assert.equal(C.draw('subasta', [marte]), marte);
 });
 
 test('resultados incompletos y cooperativos no suman; un resultado completo se suma una sola vez', () => {
@@ -117,10 +130,11 @@ test('invitado aísla nombres, marcador e historial y recupera los datos anterio
 
 test('el historial factual migra hashes antiguos, une paráfrasis y permite reiniciar sin reimportar', () => {
   const old = loadApp().C;
-  const pair = Object.values(old.content.cifras).flat().find((item) => item[0].includes('municipios'));
+  const pair = old.factualArchive.pairs.find((item) => item[0].includes('municipios'));
   const previous = old.cardAliases.find(([before, after]) => Array.isArray(before) && before.length === 8 && JSON.stringify(after) === JSON.stringify(pair))[0];
   const { C } = loadApp({ 'corrillo:used:cifras': JSON.stringify([old.legacyId(previous)]) });
-  const everest = Object.values(C.content.cifras).flat().flatMap((item) => [[item[0], item[1], item[2], item[6], item[7]], [item[3], item[4], item[5], item[6], item[7]]]).filter((item) => item[0].includes('Everest'));
+  const active = C.estimatePool({ cats: ['general', 'records'] });
+  const everest = active.concat(C.factualArchive.singles).filter((item) => item[0].includes('Everest'));
   assert.equal(C.unplayed('subasta', everest), 0, 'el dato visto con otra redacción también se reconoce');
   C.forget('subasta'); C.resetDeckMemory();
   assert.equal(C.unplayed('subasta', everest), 2, 'el reinicio expreso no importa otra vez el historial anterior');

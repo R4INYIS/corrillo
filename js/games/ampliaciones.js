@@ -114,8 +114,9 @@
           let settled = false;
           const mark = (correct) => {
             if (settled) return; settled = true; C.commit(); if (correct) points[role.side]++;
-            ctx.progress = { names: sides.slice(), points: points.slice(), unit: ' aciertos', type: teams ? 'competitive' : 'cooperative', complete: false };
-            ctx.show(h('div', { class: 'center' }, h('h2', null, correct ? '¡Acertada!' : 'Esta no ha salido'), C.scores(sides, points, ' aciertos'), btn('Continuar', next, 'primary big')));
+            ctx.show(h('div', { class: 'center' }, h('h2', null, correct ? '¡Acertada!' : 'Esta no ha salido'),
+              C.roundStandings(ctx, sides, points, ' aciertos', { type: teams ? 'competitive' : 'cooperative' }),
+              C.nextRound(ctx, 'Continuar', next, turn >= total)));
           };
           ctx.show(h('div', { class: 'center' }, C.secret('✅', 'La palabra era', target), h('p', { class: 'muted' }, 'El grupo valida la respuesta.'),
             btn('Ha acertado', () => mark(true), 'yes big'), btn('Ha fallado', () => mark(false), 'no big')));
@@ -144,8 +145,10 @@
     const availableCount = (pool) => new Set(pool.map(C.cardId)).size;
     const fill = btn('Completar con el catálogo', () => { includeCatalog = true; updateCount(); }, 'small');
     function updateCount() {
-      const usable = availableCount(available());
+      const pool = available(), usable = availableCount(pool);
       count.textContent = 'Disponibles ' + Math.min(s.deckSize, usable) + ' de ' + s.deckSize + ' cartas para este mazo.';
+      const tagged = availableCount(pool.filter(C.cuatroActable));
+      if (tagged) count.textContent += ' Con mímica y sonidos: ' + tagged + '.';
       fill.hidden = usable >= s.deckSize || includeCatalog || s.deckSource === 'catalog';
       error.textContent = '';
     }
@@ -165,7 +168,11 @@
           if (!C.explicitSet('custom:charadas', value)) { error.textContent = 'No se han podido guardar las aportaciones. Puedes usarlas solo en esta partida.'; return; }
           C.applyCustom(ctx.game, value);
         }
-        deck = C.selectCards('cuatro', pool, s.deckSize); pending = C.shuffle(deck); prepare();
+        const first = s.preferActable ? C.selectCards('cuatro', pool.filter(C.cuatroActable), Math.ceil(s.deckSize * 2 / 3)) : [];
+        const reserved = new Set(first.map(C.cardId));
+        deck = first.concat(C.selectCards('cuatro', pool.filter((card) => !reserved.has(C.cardId(card))), s.deckSize - first.length));
+        pending = C.shuffle(deck);
+        prepare();
       }, 'primary big')));
     function prepare() {
       ctx.private = false;
@@ -189,17 +196,17 @@
       function finishTurn(exhausted) {
         if (settled) return; settled = true; ctx.private = false;
         if (!exhausted && current != null) { pending.unshift(current); C.skip('cuatro'); }
-        ctx.progress = { names: teams.map((team) => team.name), points: points.slice(), unit: ' pts', type: 'competitive', complete: false };
+        const finalPhase = exhausted && phase === 3;
         const nextSide = (side + 1) % teams.length;
         ctx.show(h('div', { class: 'center' }, h('h2', null, teams[side].name + ': ' + log.filter((row) => row[1]).length + ' aciertos'),
-          C.scores(teams.map((team) => team.name), points, ' pts'),
+          C.roundStandings(ctx, teams.map((team) => team.name), points, ' pts'),
           exhausted && h('p', { class: 'lead' }, phase === 3 ? '¡Mazo completado en las cuatro fases!' : 'Mazo agotado. Empieza la siguiente fase ' + teams[nextSide].name + ', con 60 segundos nuevos.'),
-          btn(exhausted && phase === 3 ? 'Ver clasificación' : 'Continuar', () => {
-            if (exhausted && phase === 3) return ctx.show(ctx.finish(teams.map((team) => team.name), points, ' pts', teams));
+          C.nextRound(ctx, finalPhase ? 'Ver clasificación' : 'Continuar', () => {
+            if (finalPhase) return ctx.show(ctx.finish(teams.map((team) => team.name), points, ' pts', teams));
             side = nextSide;
             if (exhausted) { phase++; pending = C.shuffle(deck); }
             prepare();
-          }, 'primary big')));
+          }, finalPhase)));
       }
       draw();
       ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, P[speaker] + ' · fase ' + (phase + 1)), clock.el, card,

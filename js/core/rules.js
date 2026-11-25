@@ -12,9 +12,10 @@
   C.ranking = (names, points, lower) => {
     const values = points.map((v) => Number.isFinite(v) ? v : 0);
     const top = (lower ? Math.min : Math.max)(...values), bottom = (lower ? Math.max : Math.min)(...values);
+    const order = names.map((name, i) => [name, values[i]]).sort((a, b) => lower ? a[1] - b[1] : b[1] - a[1]);
+    order.forEach((row, i) => row.push(i > 0 && row[1] === order[i - 1][1] ? order[i - 1][2] : i + 1));
     return { tied: top === bottom, winners: top === bottom ? [] : names.filter((_, i) => values[i] === top),
-      losers: top === bottom ? [] : names.filter((_, i) => values[i] === bottom),
-      order: names.map((name, i) => [name, values[i]]).sort((a, b) => lower ? a[1] - b[1] : b[1] - a[1]) };
+      losers: top === bottom ? [] : names.filter((_, i) => values[i] === bottom), order };
   };
   C.weightedRole = (counts, except) => {
     const candidates = counts.map((count, i) => [i, 1 / Math.pow(count + 1, 3)]).filter(([i]) => i !== except);
@@ -69,7 +70,7 @@
     options = options || {};
     const rank = C.ranking(names, points, options.lower);
     const type = options.type || 'competitive', complete = options.complete !== false;
-    ctx.progress = { names: names.slice(), points: points.slice(), unit: options.unit || '', type, complete };
+    ctx.progress = { names: names.slice(), points: points.slice(), unit: options.unit || '', type, complete, lower: !!options.lower };
     if (complete && !ctx.resultRecorded) {
       if (type === 'competitive') {
         const winners = options.teams ? options.teams.filter((t) => rank.winners.includes(t.name)).flatMap((t) => t.members) : rank.winners;
@@ -79,6 +80,18 @@
     }
     return rank;
   };
+  C.roundStandings = (ctx, names, points, unit, options = {}) => {
+    const rank = C.recordOutcome(ctx, names, points, { ...options, unit, complete: false });
+    if (options.type === 'solo' || options.type === 'cooperative') {
+      return h('p', { class: 'pill round-standings' }, (options.type === 'solo' ? 'Tu total · ' : 'Total del grupo · ') + C.num(points[0]) + unit);
+    }
+    const lead = rank.tied ? 'Empate en el marcador' : 'En cabeza · ' + rank.winners.join(', ');
+    return h('div', { class: 'card round-standings' }, h('p', { class: 'small' }, lead),
+      h('details', { class: 'how' }, h('summary', null, 'Ver clasificación acumulada'),
+        C.scores(names, points, unit, { ...options, places: true })));
+  };
+  C.nextRound = (ctx, label, next, last = false) =>
+    btn(label, () => { if (last || !ctx.cutPartyRound?.()) next(); }, 'primary big');
   C.roleResult = (ctx, winners, title, solution) => {
     const points = ctx.players.map((p) => winners.includes(p) ? 1 : 0);
     C.recordOutcome(ctx, ctx.players, points);
@@ -137,7 +150,8 @@
     const tracked = () => s.tracking === 'track' || (s.tracking !== 'deal' && survival);
     C.pass(ctx, P, (_, i) => opt.similar ? C.secret('🔑', 'Tu palabra', infiltrators.includes(i) ? opt.other : opt.word, 'Puede que tu palabra sea distinta. Nadie conoce a los demás infiltrados.') :
       infiltrators.includes(i) ? C.secret(opt.spy ? '🕶️' : '🕵️', 'Tu papel', 'Eres ' + noun, !opt.spy && s.hints ? 'Pista inicial: ' + opt.other : 'Escucha y disimula. No conoces a los demás infiltrados.') :
-        C.secret(opt.spy ? '📍' : '🔑', opt.spy ? 'Estáis en' : 'Tu palabra', opt.word), discuss, { lastLabel: 'Ocultar y empezar' });
+        C.secret(opt.spy ? '📍' : '🔑', opt.spy ? 'Estáis en' : 'Tu palabra', opt.word,
+          opt.civilRoles?.[i] && 'Tu papel aquí: ' + opt.civilRoles[i]), discuss, { lastLabel: 'Ocultar y empezar' });
     function discuss() {
       ctx.private = false;
       const seconds = opt.spy ? s.duration : s.timer ? s.duration : 0;

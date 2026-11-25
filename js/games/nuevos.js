@@ -46,7 +46,13 @@
         if (ctx.turn()) return;
         const cur = t++ % P.length, text = C.draw('cinco', C.pool(C.content.cinco, s.cats));
         const q = () => h('div', { class: 'card q' }, h('small', null, 'Di tres…'), text);
-        const verdict = (ok) => { C.commit(); if (ok) pts[cur]++; ctx.progress = { names: P.slice(), points: pts.slice(), unit: ' pts', type: 'competitive', complete: false }; ok ? C.sound.ok() : C.sound.bad(); next(); };
+        const verdict = (ok) => {
+          C.commit(); if (ok) pts[cur]++;
+          ok ? C.sound.ok() : C.sound.bad();
+          const last = t >= total;
+          ctx.show(h('div', { class: 'center' }, h('h2', null, P[cur] + (ok ? ' suma un punto' : ' se queda sin punto')),
+            C.roundStandings(ctx, P, pts, ' pts'), C.nextRound(ctx, last ? 'Ver resultado final' : 'Siguiente turno', next, last)));
+        };
         const review = (expired) => ctx.show(h('div', { class: 'center' }, h('h2', null, expired ? '¡Tiempo!' : 'Reloj parado'), q(),
           h('p', { class: 'muted' }, 'El grupo confirma si las tres respuestas valen y llegaron a tiempo.'),
           h('div', { class: 'row2' }, btn('Llegó a tiempo', () => verdict(true), 'yes big'), btn('No llegó', () => verdict(false), 'no big'))));
@@ -83,33 +89,50 @@
           return { node: h('div', { class: 'stack' }, h('div', { class: 'card q' }, q), inp), before: () => (inp.value.trim() ? void (ans[i] = inp.value.trim()) : 'Escribe una respuesta.') };
         }, () => {
           const indices = P.map((_, i) => i);
-          const order = s.competitive ? indices.filter((i) => ans.indexOf(ans[i]) === i) : indices;
-          reveal(C.shuffle(order), 0);
+          const order = C.shuffle(s.competitive ? indices.filter((i) => ans.indexOf(ans[i]) === i) : indices);
+          if (s.competitive && s.predictions === 'private') return predict(order);
+          reveal(order, 0);
         }, { verb: 'Escribir mi respuesta' }), 'primary big')));
 
-        function reveal(order, k) {
+        function predict(order) {
+          const guesses = P.map(() => []);
+          C.pass(ctx, P, (_, player, forward) => {
+            let k = 0;
+            const node = h('div', { class: 'stack' });
+            function question() {
+              node.replaceChildren(h('p', { class: 'pill' }, 'Predicción ' + (k + 1) + ' de ' + order.length),
+                h('div', { class: 'card q' }, '«' + ans[order[k]] + '»'),
+                C.pickGrid(P, (author) => {
+                  guesses[player][k++] = author;
+                  if (k < order.length) question(); else forward();
+                }));
+            }
+            question();
+            return { noBtn: true, node };
+          }, () => reveal(order, 0, guesses), { verb: 'Adivinar autor' });
+        }
+
+        function reveal(order, k, guesses) {
           if (k === 0) C.commit();
           const i = order[k], slot = h('div', { class: 'stack' });
-          if (s.competitive) return competition(order, k);
+          if (s.competitive) return competition(order, k, guesses);
           const go = btn(k + 1 < order.length ? 'Siguiente respuesta' : 'Otra pregunta', () => (k + 1 < order.length ? reveal(order, k + 1) : next()), 'primary big');
           slot.append(h('p', { class: 'muted' }, '¿Quién ha escrito esto?'), btn('Revelar autor', () => slot.replaceChildren(h('h2', null, '✍️ ' + P[i]), go), 'primary big'));
           ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, 'Respuesta ' + (k + 1) + ' de ' + order.length), h('p', { class: 'muted small' }, q), h('div', { class: 'card q' }, '«' + ans[i] + '»'), slot));
         }
-        function competition(order, k) {
+        function competition(order, k, guesses) {
           const i = order[k], authors = P.map((_, j) => j).filter((j) => ans[j] === ans[i]), voters = P.map((_, j) => j).filter((j) => !authors.includes(j));
           const card = () => h('div', { class: 'card q' }, '«' + ans[i] + '»');
-          const following = () => k + 1 < order.length ? reveal(order, k + 1) : next();
+          const lastAnswer = k + 1 === order.length, lastRound = questions >= s.rounds;
           function award(hits) {
             hits.forEach((j) => points[j]++);
-            ctx.progress = { names: P.slice(), points: points.slice(), unit: ' pts', type: 'competitive', complete: false };
-            ctx.show(h('div', { class: 'center' }, card(), h('h2', null, '✍️ ' + authors.map((j) => P[j]).join(', ')), C.scores(P, points, ' pts'),
-              btn(k + 1 < order.length ? 'Siguiente respuesta' : questions >= s.rounds ? 'Ver clasificación' : 'Otra pregunta', following, 'primary big')));
+            ctx.show(h('div', { class: 'center' }, card(), h('h2', null, '✍️ ' + authors.map((j) => P[j]).join(', ')),
+              C.roundStandings(ctx, P, points, ' pts'),
+              lastAnswer ? C.nextRound(ctx, lastRound ? 'Ver clasificación' : 'Otra pregunta', next, lastRound) :
+                btn('Siguiente respuesta', () => reveal(order, k + 1, guesses), 'primary big')));
           }
-          if (s.predictions === 'private') {
-            const guesses = [];
-            return C.pass(ctx, P, (_, j, forward) => ({ noBtn: true, node: h('div', { class: 'stack' }, card(),
-              C.pickGrid(P, (author) => { guesses[j] = author; forward(); })) }), () => award(voters.filter((j) => authors.includes(guesses[j]))), { verb: 'Adivinar autor' });
-          }
+          if (guesses) return ctx.show(h('div', { class: 'center' }, card(),
+            btn('Revelar autor', () => award(voters.filter((j) => authors.includes(guesses[j][k]))), 'primary big')));
           if (!voters.length) return award([]);
           ctx.show(h('div', { class: 'center' }, card(), h('p', { class: 'muted' }, 'Todos dicen un autor antes de revelar. No se puntúa la respuesta propia.'),
             btn('Predicciones cerradas: revelar', () => {
@@ -165,11 +188,10 @@
           const hits = others.filter((_, j) => guess[j] === truth);
           hits.forEach((i) => pts[i]++);
           if (hits.length * 2 >= others.length) pts[pro]++;
-          ctx.progress = { names: P.slice(), points: pts.slice(), unit: ' pts', type: 'competitive', complete: false };
           ctx.show(h('div', { class: 'center' }, h('div', { class: 'card q' }, h('small', null, text), [a, b][truth]),
             h('div', { class: 'list' }, others.map((i, j) => h('div', { class: 'item ' + (guess[j] === truth ? 'hit' : 'miss') }, h('span', null, P[i]), h('b', null, guess[j] === truth ? '✓' : '✗')))),
             h('p', { class: 'lead' }, hits.length + ' de ' + others.length + ' conocen bien a ' + P[pro] + '.'),
-            btn(t >= total ? 'Ver clasificación' : 'Siguiente ronda', next, 'primary big')));
+            C.roundStandings(ctx, P, pts, ' pts'), C.nextRound(ctx, t >= total ? 'Ver clasificación' : 'Siguiente ronda', next, t >= total)));
         }
       })();
     },
@@ -277,11 +299,11 @@
             }, () => {
               const earned = guesses.map((value) => ondaPts(Math.abs(value - target))), mean = earned.reduce((sum, value) => sum + value, 0) / earned.length;
               others.forEach((i, j) => points[i] += earned[j]); points[giver] += mean;
-              ctx.progress = { names: P.slice(), points: points.map((value) => Math.round(value * 100) / 100), unit: ' pts', type: 'competitive', complete: false };
               ctx.show(h('div', { class: 'center' }, h('h2', null, 'Franja revelada'), h('div', { class: 'card q' }, '«' + clue + '»'), scale(L, R, target, null, null, true, guesses),
                 h('div', { class: 'list' }, others.map((i, j) => h('div', { class: 'item' }, (j + 1) + '. ' + P[i], h('b', null, guesses[j] + ' → +' + earned[j])))),
                 h('p', { class: 'lead' }, P[giver] + ' recibe la media: +' + C.num(Math.round(mean * 100) / 100)),
-                btn(t >= total ? 'Ver clasificación' : 'Siguiente ronda', next, 'primary big')));
+                C.roundStandings(ctx, P, points.map((value) => Math.round(value * 100) / 100), ' pts'),
+                C.nextRound(ctx, t >= total ? 'Ver clasificación' : 'Siguiente ronda', next, t >= total)));
             }, { verb: 'Elegir mi posición' });
           }
           let v = 50;
@@ -290,11 +312,11 @@
             btn('Destapar la rueda', () => {
               const got = ondaPts(Math.abs(v - target));
               score += got;
-              C.recordOutcome(ctx, ['Grupo'], [score], { type: 'cooperative', unit: ' pts', complete: false });
               got >= 3 ? C.sound.ok() : got ? 0 : C.sound.bad();
               ctx.show(h('div', { class: 'center' }, h('div', { class: 'card q' }, '«' + clue + '»'), scale(L, R, target, v, null, true),
-                h('h2', null, ['Fuera de la franja', '', 'Rozando: +2', 'Muy cerca: +3', '¡En el centro! +4'][got]), h('p', { class: 'lead' }, 'Lleváis ' + score + ' puntos.'),
-                btn(t >= total ? 'Ver resultado' : 'Siguiente ronda', next, 'primary big')));
+                h('h2', null, ['Fuera de la franja', '', 'Rozando: +2', 'Muy cerca: +3', '¡En el centro! +4'][got]),
+                C.roundStandings(ctx, ['Grupo'], [score], ' pts', { type: 'cooperative' }),
+                C.nextRound(ctx, t >= total ? 'Ver resultado' : 'Siguiente ronda', next, t >= total)));
             }, 'primary big')));
         }, { verb: 'Ver la franja', note: 'Solo ' + P[giver] + ' puede mirar.', lastLabel: 'Ocultar y enseñar la pista' });
       })();
@@ -339,10 +361,10 @@
           ctx.private = false;
           C.commit();
           pts[side(cur)] += got;
-          ctx.progress = { names: sides.slice(), points: pts.slice(), unit: ' pts', type: s.mode === 'coop' ? 'cooperative' : 'competitive', complete: false };
           got ? C.sound.ok() : C.sound.bad();
           ctx.show(h('div', { class: 'center' }, h('div', { class: 'card q' }, h('small', null, 'La palabra era'), word), h('h2', null, got ? '+' + got + (got === 1 ? ' punto' : ' puntos') : 'Sin puntos'),
-            C.scores(sides, pts, ' pts'), btn(t >= total ? 'Ver clasificación' : 'Siguiente turno', next, 'primary big')));
+            C.roundStandings(ctx, sides, pts, ' pts', { type: s.mode === 'coop' ? 'cooperative' : 'competitive' }),
+            C.nextRound(ctx, t >= total ? 'Ver clasificación' : 'Siguiente turno', next, t >= total)));
         };
         const round = () => { const card = h('div', { class: 'card word' }, word); ctx.private = true; ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, P[cur] + ' · pista ' + used + ' de ' + s.max), s.holdReveal ? C.holdSecret(card) : card,
           h('p', { class: 'lead' }, 'Acertar ahora vale ' + (s.max - used + 1) + (used === s.max ? ' punto' : ' puntos')),

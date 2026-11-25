@@ -263,12 +263,15 @@ class Audit(unittest.IsolatedAsyncioTestCase):
             await self.page.get_by_role('button', name='Escribir mi respuesta', exact=True).click()
             await self.page.locator('.stage input[type=text]').fill(answer)
             await self.page.get_by_role('button', name='Ocultar y continuar' if index == 2 else 'Ocultar y pasar el móvil', exact=True).click()
-        for response in range(2):
-            for player in ['Ana', 'Luis', 'Eva']:
-                await expect(self.page.locator('.stage h2.name')).to_have_text(player)
-                await self.page.get_by_role('button', name='Adivinar autor', exact=True).click()
+        for player in ['Ana', 'Luis', 'Eva']:
+            await expect(self.page.locator('.stage h2.name')).to_have_text(player)
+            await self.page.get_by_role('button', name='Adivinar autor', exact=True).click()
+            for prediction in range(2):
+                await expect(self.page.get_by_text(f'Predicción {prediction + 1} de 2', exact=True)).to_be_visible()
                 text = await self.page.locator('.stage .card.q').inner_text()
                 await self.page.locator('.stage .pgrid').get_by_role('button', name='Luis' if 'Sol' in text else 'Eva', exact=True).click()
+        for response in range(2):
+            await self.page.get_by_role('button', name='Revelar autor', exact=True).click()
             await self.page.get_by_role('button', name='Ver clasificación' if response else 'Siguiente respuesta', exact=True).click()
         self.assertEqual(await self.page.evaluate('Corrillo.currentContext.progress.points'), [1, 1, 1])
         self.assertEqual(await self.page.evaluate("Corrillo.store.get('night',{})"), {})
@@ -378,15 +381,77 @@ class Audit(unittest.IsolatedAsyncioTestCase):
         await self.start('fiesta', players, {'limit': 5, 'order': 'lista', 'format': 'quick', 'cats': ['cinco', 'prefieres']})
         await self.page.get_by_role('button', name='¡Vamos!', exact=True).click()
         turns = []
-        for _ in range(4):
+        for turn in range(4):
             turns.append(await self.page.locator('.stage h2.name').inner_text())
             await self.page.get_by_role('button', name='Ver la consigna y empezar', exact=True).click()
             await self.page.get_by_role('button', name='¡Dichas las tres!', exact=True).click()
             await self.page.get_by_role('button', name='Llegó a tiempo', exact=True).click()
+            await expect(self.page.locator('.round-standings')).to_be_visible()
+            await self.page.get_by_role('button', name='Ver resultado final' if turn == 3 else 'Siguiente turno', exact=True).click()
         self.assertEqual(set(turns), set(players))
         await expect(self.page.get_by_role('heading', name='Empate total', exact=True)).to_be_visible()
         await expect(self.page.get_by_role('button', name='Siguiente juego', exact=True)).to_be_visible()
         self.assertEqual(await self.page.evaluate("Corrillo.store.get('night',{})"), {})
+
+    async def test_auction_can_subtract_a_draft_without_changing_confirmed_bid(self):
+        await self.page.evaluate('''() => {
+          Corrillo.content.cifras.general = [];
+          Corrillo.content.estimaciones.general = [['¿Cuántos metros mide la pista?', 900, 'm', 0, 0]];
+          Math.random = () => 0;
+        }''')
+        await self.start('subasta', ['Ana', 'Luis', 'Eva'], {'rounds': 2, 'decision': 10, 'cats': ['general']})
+        await self.page.get_by_role('button', name='+100', exact=True).click(click_count=2)
+        await self.page.get_by_role('button', name='Apostar', exact=True).click()
+        await self.page.get_by_role('button', name='+100', exact=True).click()
+        await self.page.get_by_role('button', name='Restar', exact=True).click()
+        await self.page.get_by_role('button', name='−100', exact=True).click()
+        await expect(self.page.locator('.dial-num')).to_have_text('200')
+        await self.page.get_by_role('button', name='Subir la apuesta', exact=True).click()
+        await expect(self.page.get_by_text('Tu cifra tiene que superar 200.', exact=True)).to_be_visible()
+        await self.page.get_by_role('button', name='Restar', exact=True).click()
+        await self.page.get_by_role('button', name='+100', exact=True).click()
+        await self.page.get_by_role('button', name='Subir la apuesta', exact=True).click()
+        await self.page.get_by_text('Ver pujas (2)', exact=True).click()
+        await expect(self.page.locator('.bid-history li')).to_have_text(['Ana · 200 m', 'Luis · 300 m'])
+        await self.page.get_by_role('button', name='+1000', exact=True).click()
+        await self.page.clock.fast_forward(11000)
+        await self.page.get_by_text('Ver clasificación acumulada', exact=True).click()
+        await expect(self.page.locator('.round-standings .score span')).to_have_text(['1. 👑 Luis', '2. Ana', '2. Eva'])
+        self.assertEqual(await self.page.evaluate("Corrillo.store.get('night',{})"), {})
+        await self.page.get_by_role('button', name='Siguiente ronda', exact=True).click()
+        await expect(self.page.locator('.bid-history')).to_have_count(0)
+
+    async def test_timed_fiesta_finishes_the_current_round_without_awarding_a_victory(self):
+        await self.start('fiesta', ['Ana', 'Luis', 'Eva'], {'ending': 'minutes', 'minutes': 1, 'order': 'lista', 'cats': ['cinco', 'prefieres']})
+        await self.page.get_by_role('button', name='¡Vamos!', exact=True).click()
+        await self.page.get_by_role('button', name='Ver la consigna y empezar', exact=True).click()
+        await self.page.get_by_role('button', name='¡Dichas las tres!', exact=True).click()
+        await self.page.clock.fast_forward(61000)
+        await expect(self.page.get_by_text('Tiempo objetivo alcanzado.', exact=False)).to_be_visible()
+        await self.page.get_by_role('button', name='Llegó a tiempo', exact=True).click()
+        await expect(self.page.locator('.round-standings')).to_be_visible()
+        await self.page.get_by_role('button', name='Siguiente turno', exact=True).click()
+        await expect(self.page.get_by_role('heading', name='Así ha ido la fiesta', exact=True)).to_be_visible()
+        await expect(self.page.get_by_text('Resultado parcial', exact=True)).to_be_visible()
+        self.assertEqual(await self.page.evaluate("Corrillo.store.get('night',{})"), {})
+
+    async def test_spy_deals_optional_distinct_civilian_roles_in_private(self):
+        await self.page.evaluate("Corrillo.content.espia.viajes = ['Hotel']")
+        await self.start('espia', ['Ana', 'Luis', 'Eva', 'Pablo'], {'civilRoles': True, 'duration': 0, 'cats': ['viajes']})
+        roles = []
+        for index in range(4):
+            await self.page.get_by_role('button', name='Ver mi carta', exact=True).click()
+            card = self.page.locator('.stage .secret')
+            text = await card.inner_text()
+            if 'Eres espía' in text:
+                self.assertNotIn('Hotel', text)
+                self.assertNotIn('Tu papel aquí', text)
+            else:
+                self.assertIn('Hotel', text)
+                roles.append(text.split('Tu papel aquí: ')[1])
+            await self.page.get_by_role('button', name='Ocultar y empezar' if index == 3 else 'Ocultar y pasar el móvil', exact=True).click()
+        self.assertEqual(len(set(roles)), 3)
+        await expect(self.page.get_by_text('Tu papel aquí', exact=False)).to_have_count(0)
 
 
 if __name__ == '__main__':

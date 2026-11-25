@@ -14,6 +14,7 @@
     how: ['Leed la categoría y encended la mecha.', 'Decid respuestas sin repetir y pasad el móvil físicamente, sin tocar botones.', 'La duración es aleatoria entre los límites elegidos. El tiempo se oculta por defecto.', 'Al sonar la explosión, marcad a quien tenía el móvil. Podéis jugar sin final, por explosiones o por vidas.'],
     cats: [{ id: 'uni', label: '🎓 Universidad' }, { id: 'facil', label: 'Para calentar' }, { id: 'cultura', label: 'Cultura' }, { id: 'ocio', label: 'Ocio' }, { id: 'ingenio', label: 'Ingenio' }, { id: 'fiesta', label: '🎉 De fiesta' }, { id: 'picante', label: 'Picante', spicy: true }],
     settings: [
+      { key: 'bombDifficulty', label: 'Tipo de categorías', type: 'select', def: 'all', options: [['all', 'Mezcladas'], ['broad', 'Amplias · para grupos grandes'], ['strict', 'Difíciles · con menos opciones']] },
       { key: 'format', label: 'Final de la partida', type: 'select', def: 'open', options: [['open', 'Abierta'], ['explosions', 'Por explosiones'], ['lives', 'Por vidas']] },
       { key: 'explosions', label: 'Explosiones', type: 'step', def: 5, min: 1, max: 100, show: (s) => s.format === 'explosions' },
       { key: 'lives', label: 'Vidas iniciales', type: 'step', def: 3, min: 1, max: 10, show: (s) => s.format === 'lives' },
@@ -31,7 +32,7 @@
       let rounds = 0;
       function ready() {
         if (ctx.turn()) return;
-        const cat = C.draw('bomba', C.pool(C.content.bomba, s.cats));
+        const cat = C.draw('bomba', C.bombPool(s));
         ctx.show(h('div', { class: 'center' }, h('div', { class: 'card q' }, h('small', null, 'Categoría'), cat),
           h('p', { class: 'lead' }, 'Empieza ' + P[C.pick(remaining())]), h('p', { class: 'muted' }, 'Sin pulsar al pasar. Al explotar, elegid a quién le tocó.'),
           btn('Encender la mecha', run, 'primary big')));
@@ -53,14 +54,13 @@
       }
       function result(i) {
         booms[i]++; rounds++;
-        const points = s.format === 'lives' ? booms.map((n) => Math.max(0, s.lives - n)) : s.format === 'open' ? booms.slice() : booms.map((n) => -n);
-        const unit = s.format === 'lives' ? ' vidas' : s.format === 'open' ? ' 💥' : ' pts';
-        C.recordOutcome(ctx, P, points, { unit, type: s.format === 'open' ? 'activity' : 'competitive', complete: false });
+        const points = s.format === 'lives' ? booms.map((n) => Math.max(0, s.lives - n)) : booms;
+        const unit = s.format === 'lives' ? ' vidas' : ' 💥';
+        const rules = { lower: s.format !== 'lives', type: s.format === 'open' ? 'activity' : 'competitive' };
         const finished = s.format === 'explosions' && rounds >= s.explosions || s.format === 'lives' && remaining().length === 1;
-        if (finished) return ctx.show(ctx.finish(P, points, unit));
+        if (finished) return ctx.show(ctx.finish(P, points, unit, rules));
         ctx.show(h('div', { class: 'center' }, h('h2', null, 'Le ha explotado a ' + P[i]), C.penalty(P[i]),
-          h('div', { class: 'list' }, P.map((name, j) => h('div', { class: 'item' }, name, h('b', null, s.format === 'lives' ? Math.max(0, s.lives - booms[j]) + ' vidas' : booms[j] + ' 💥')))),
-          btn('Otra bomba', ready, 'primary big')));
+          C.roundStandings(ctx, P, points, unit, rules), C.nextRound(ctx, 'Otra bomba', ready)));
       }
       ready();
     },
@@ -83,6 +83,7 @@
       { key: 'format', label: 'Formato', type: 'select', def: 'classic', options: [['classic', 'Charadas'], ['cuatro', 'Cuatro rondas por equipos']] },
       { key: 'deckSource', label: 'Mazo de Cuatro rondas', type: 'select', def: 'mix', options: [['catalog', 'Catálogo'], ['custom', 'Solo propias y aportaciones'], ['mix', 'Mezclar todo']], show: (s) => s.format === 'cuatro' },
       { key: 'deckSize', label: 'Cartas del mazo', type: 'step', def: 30, min: 1, max: 100, show: (s) => s.format === 'cuatro' },
+      { key: 'preferActable', label: 'Priorizar cartas para mímica y sonidos', type: 'toggle', def: false, show: (s) => s.format === 'cuatro' && s.deckSource !== 'custom' },
       { key: 'startTeam', label: 'Equipo que empieza (0 = al azar)', type: 'step', def: 0, min: 0, max: (n, s) => s.teamCount || 2, show: (s) => s.format === 'cuatro' },
       { key: 'duration', label: 'Duración del turno', type: 'select', def: 60, options: durations, show: (s) => s.format !== 'cuatro' },
       { key: 'mode', label: 'Pistas permitidas', type: 'select', def: 'libre', options: [['libre', 'Describir y gestos'], ['mimica', 'Solo mímica'], ['palabra', 'Una sola palabra']], show: (s) => s.format !== 'cuatro' },
@@ -155,10 +156,10 @@
           onTilt = null;
           const hits = log.filter((x) => x[1]).length;
           pts[cur] += hits;
-          ctx.progress = { names: P.slice(), points: pts.slice(), unit: ' aciertos', type: 'competitive', complete: false };
           ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, P[cur]), h('h2', null, hits + (hits === 1 ? ' acierto' : ' aciertos')),
             h('div', { class: 'list' }, log.map(([w, ok]) => h('div', { class: 'item ' + (ok ? 'hit' : 'miss') }, h('span', null, w), h('b', null, ok ? '✓' : '—')))),
-            btn(t >= total ? 'Ver clasificación' : 'Siguiente jugador', turn, 'primary big')));
+            C.roundStandings(ctx, P, pts, ' aciertos'),
+            C.nextRound(ctx, t >= total ? 'Ver clasificación' : 'Siguiente jugador', turn, t >= total)));
         }
       })();
     },
@@ -215,13 +216,12 @@
           ctx.private = false;
           const got = tally.ok - (s.penalty ? tally.bad : 0);
           pts[side(cur)] += got;
-          ctx.progress = { names: sides.slice(), points: pts.slice(), unit: ' pts', type: 'competitive', complete: false };
           ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, P[cur]), h('h2', null, (got > 0 ? '+' : '') + got + (Math.abs(got) === 1 ? ' punto' : ' puntos')),
             h('p', { class: 'lead' }, 'Aciertos: ' + tally.ok + ' · Faltas: ' + tally.bad + ' · Pases: ' + tally.skip),
             log.length > 0 && h('details', { class: 'how' }, h('summary', null, 'Cartas del turno'), h('div', { class: 'list' },
               log.map(([word, outcome]) => h('div', { class: 'item' }, h('span', null, word), h('b', null, { ok: 'Acierto', bad: 'Falta', skip: 'Pase' }[outcome]))))),
-            C.scores(sides, pts, ' pts'),
-            btn(t >= total ? 'Ver clasificación' : 'Siguiente turno', turn, 'primary big')));
+            C.roundStandings(ctx, sides, pts, ' pts'),
+            C.nextRound(ctx, t >= total ? 'Ver clasificación' : 'Siguiente turno', turn, t >= total)));
         }
       })();
     },

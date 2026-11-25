@@ -25,11 +25,11 @@
           C.commit();
           const ok = said === v;
           if (ok) pts[cur]++;
-          C.recordOutcome(ctx, P, pts, { unit: ' pts', complete: false, type: P.length === 1 ? 'solo' : 'competitive' });
           ok ? C.sound.ok() : C.sound.bad();
           ctx.show(h('div', { class: 'center' }, h('div', { class: 'big-emoji' }, ok ? '✅' : '❌'),
             h('h2', null, v === 'V' ? 'Es verdad' : 'Es un invento'), h('div', { class: 'card' }, h('p', { class: 'muted small' }, text), h('p', { class: 'lead' }, why)),
-            C.sourceNote(text), btn(t >= total ? 'Ver clasificación' : 'Siguiente', next, 'primary big')));
+            C.sourceNote(text), C.roundStandings(ctx, P, pts, ' pts', { type: P.length === 1 ? 'solo' : 'competitive' }),
+            C.nextRound(ctx, t >= total ? 'Ver clasificación' : 'Siguiente', next, t >= total)));
         };
         ctx.show(h('div', { class: 'center' }, h('p', { class: 'pill' }, P[cur] + ' · ' + t + ' de ' + total), h('div', { class: 'card q' }, text),
           h('div', { class: 'row2', style: 'width:100%' }, btn('✅ Verdad', () => answer('V'), 'yes big'), btn('🤥 Invento', () => answer('F'), 'no big')),
@@ -81,13 +81,12 @@
             attempts[doer]++; bets[bettor]++;
             if (done) hits[doer]++;
             if (bet === done) predictions[bettor]++;
-            ctx.progress = { names: P.slice(), points: points(), unit, type: 'competitive', complete: false };
             ctx.show(h('div', { class: 'center' }, h('h2', null, P[doer] + (done ? ' lo ha conseguido' : ' ha fallado')),
               h('p', { class: 'lead' }, P[bettor] + (bet === done ? ' acierta la apuesta.' : ' pierde la apuesta.')),
-              C.scores(P, points(), unit), !finished() && h('p', { class: 'muted small' }, 'Para completar la partida · ' + remaining().join(' / ')),
+              C.roundStandings(ctx, P, points(), unit), !finished() && h('p', { class: 'muted small' }, 'Para completar la partida · ' + remaining().join(' / ')),
               h('details', { class: 'how' }, h('summary', null, 'Intentos y porcentajes'),
                 P.map((p, i) => h('p', { class: 'muted' }, p + ': retos ' + hits[i] + '/' + attempts[i] + ' · apuestas ' + predictions[i] + '/' + bets[i]))),
-              btn(finished() ? 'Ver clasificación' : 'Siguiente reto', next, 'primary big')));
+              C.nextRound(ctx, finished() ? 'Ver clasificación' : 'Siguiente reto', next, finished())));
           }
           if (+sec) timer.append(btn('Iniciar ' + sec + ' segundos', () => timer.replaceChildren((ck = C.clock(ctx, +sec)).el), 'primary'));
           ctx.show(h('div', { class: 'center' }, q(), h('p', { class: 'muted' }, P[bettor] + ' apuesta que ' + (bet ? 'sí' : 'no') + '.'), timer,

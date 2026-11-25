@@ -35,7 +35,7 @@ Documento de traspaso para continuar el desarrollo desde Claude Code (u otro asi
 | Regresiones de interfaz y PWA | `python tests/regression.py` (Chrome; `pip install -r tests/requirements.txt`) |
 | Prueba de humo | `python tests/smoke.py [id …]` (necesita `pip install playwright` y Chrome). Juega cada juego (o solo los indicados) con ajustes al azar pulsando botones al azar y falla si hay errores de JavaScript. Todos tardan 10–15 minutos |
 
-El service worker (`sw.js`) solo se registra bajo `http(s)`, no en `file://`. Sirve una instantánea por versión, fijada mediante hashes SRI; no mezcla scripts de publicaciones distintas. Las fotos son opcionales y tienen alternativa visual. Solo borra cachés cuyo nombre empieza por `corrillo-v`. **Al añadir o quitar archivos hay que actualizar `FILES` y subir `VERSION`** (ahora `corrillo-v9`). Tras el último cambio de recursos ejecutar `node tools/offline.cjs`. El menú indica cuándo está preparado el modo sin conexión. Las actualizaciones esperan a cerrar la app o a pulsar «Actualizar» desde el menú, sin interrumpir partidas. El arranque sin conexión y la recuperación ante un HTTP 503 se comprueban en Chrome; la instalación real en Android e iPhone sigue pendiente.
+El service worker (`sw.js`) solo se registra bajo `http(s)`, no en `file://`. Sirve una instantánea por versión, fijada mediante hashes SRI. Las fotos son opcionales y tienen alternativa visual. Solo borra cachés cuyo nombre empieza por `corrillo-v`. **Al añadir o quitar archivos hay que actualizar `FILES` y subir `VERSION`** (ahora `corrillo-v16`). Tras el último cambio de recursos ejecutar `node tools/offline.cjs`. El menú indica cuándo está preparado el modo sin conexión. Las actualizaciones esperan a cerrar la app o a pulsar «Actualizar» desde el menú. El arranque sin conexión y la recuperación ante un HTTP 503 se comprueban en Chrome. La instalación real en Android e iPhone sigue pendiente.
 
 ## 4. Estructura de archivos
 
@@ -49,6 +49,7 @@ CONTEXT.md              Este documento
 css/styles.css          Todos los estilos
 icons/                  Icono SVG y PNG (180, 192, 512)
 img/precios/            Fotos de «Precio justo» (Wikimedia Commons, libres; créditos en js/content/creditos.js)
+img/cifras/             Fotos de A ojo y Subasta de cifras (créditos en js/content/creditos.js)
 tests/smoke.py          Prueba de humo con Playwright
 js/core/core.js         Núcleo (ver sección 5)
 js/core/library.js      Catálogo, contenido propio, mazos por juego, marcador y copias de seguridad
@@ -102,6 +103,7 @@ C.register({
 | `ctx.alive` | `false` cuando la partida se ha cerrado; comprobar en callbacks diferidos |
 | `ctx.turn()` | Llamar al empezar cada tarjeta o turno. Devuelve `true` si el Modo fiesta cambia de juego: en ese caso, `return` |
 | `ctx.finish(nombres, puntos, unidad, porEquipos)` | Devuelve la pantalla de clasificación final: suma victoria al marcador de la noche, castiga al último y añade «Compartir» |
+| `C.roundStandings(ctx, nombres, puntos, unidad, opciones)` | Guarda el progreso y devuelve el marcador acumulado del juego al cerrar la ronda. `opciones.lower` ordena de menor a mayor. |
 | `ctx.endBar(etiqueta)` | Botones de fin: otra partida / ajustes / menú (en fiesta: siguiente juego). Además marca como jugada la carta pendiente |
 | `ctx.again()`, `ctx.setup()`, `ctx.menu()` | Navegación |
 
@@ -137,6 +139,8 @@ Los ajustes numéricos se normalizan antes de guardarlos y también al cargarlos
 `library.js` define `C.catalog` (estilo y minutos orientativos con cuatro jugadores), `C.decks(g,s)` (mazos e historial de cada juego), `C.exportData`, `C.readBackup` y `C.importData`. Las copias JSON solo contienen claves de Corrillo, se validan completas antes de restaurarlas y revierten las escrituras ante falta de espacio. No incluyen las fotos ni el contenido de fábrica.
 
 El Modo fiesta admite los 28 juegos: rápida/completa, oral/privado y uso mínimo del móvil. En rápida las actividades usan `s.limit`; las competiciones completan ciclos equitativos. El cierre por número de juegos cuenta visitas, incluidos los saltos. El resumen distingue completados, parciales y saltados. Las victorias se anotan al completar una competición. Al azar ofrece «Actividad terminada» en Fiesta. `s.spicy` (desactivado por defecto) controla las categorías picantes de toda la sesión y la disponibilidad de «Beber» en Yo nunca. Las modalidades efectivas se muestran en la vista previa y se aplican durante la Fiesta. Cada subjuego tiene su propia limpieza y botón «Saltar al siguiente juego», que descarta la tarjeta pendiente y cancela temporizadores y narración.
+
+Los planes editables eligen juegos y métodos de interacción. La vista previa muestra una duración aproximada. El cierre por tiempo objetivo deja resolver la ronda en curso y lleva al resumen al continuar. Las competiciones que queden a medias aparecen con el marcador parcial.
 
 Las confirmaciones usan `<dialog>` modal, bloquean la interacción con el fondo, mantienen Tab dentro de sus botones, admiten Escape y restauran el foco al cerrar. El dial numérico y la rueda declaran sus límites y valor para accesibilidad y admiten flechas, Inicio y Fin sin desplazar la página. Los botones del dial usan clic sintético para teclado y tecnologías de apoyo, evitando contar dos veces los toques normales. Esto no sustituye las pruebas pendientes con lectores de pantalla y móviles reales.
 
@@ -181,7 +185,8 @@ Además, `fiesta` (**Modo fiesta**, `fiesta.js`) está registrado como juego ocu
 - **Impostor:** modo clásico (el impostor no ve palabra; pista opcional; si lo pillan puede salvarse adivinándola) y modo «palabra parecida» (usa `impostorPares`; el impostor no sabe que lo es; ignora las categorías).
 - **Hombres Lobo:** sin narrador. Cada noche el móvil pasa por todos los vivos y todos tocan un nombre para no delatar su papel. Papeles opcionales: vidente, protector, bruja, cazador, cupido. La bruja usa la poción de vida a ciegas (no ve a quién atacan). Las muertes en cadena (enamorados, disparo del cazador) las resuelve la función `die()`.
 - **A ojo / Precio justo / Impostor de cifras:** la barra usa un perfil de escala según la unidad o el contexto visible. El tope se sortea una vez por ronda y el teclado admite cifras que excedan un tope orientativo. Ambas tarjetas de Impostor de cifras comparten la escala. Se compara la diferencia absoluta, en céntimos enteros para Precio justo. El resultado amplía la zona de las cifras a escala lineal.
-- **Subasta de cifras:** se sube la apuesta («son al menos X») o se desafía al anterior. Si la cifra real ≥ apuesta, gana quien apostó.
+- **Reparto de preguntas numéricas.** En A ojo y Subasta los planetas salen con menor frecuencia salvo que se seleccione Astronomía. Impostor usa las combinaciones de `C.impostorCifras`. Proceden de los enunciados del banco de estimaciones y las parejas con respuestas más cercanas tienen menos peso al salir.
+- **Subasta de cifras.** Se sube la apuesta («son al menos X») o se desafía al anterior. Los saltos rápidos suman o restan sobre la propuesta. El historial muestra las pujas confirmadas de esa pregunta. Si la cifra real alcanza la última puja, gana quien apostó.
 - **En la misma onda:** cooperación por defecto o competición individual (mínimo tres), con media de los puntos de los receptores para el emisor y ciclos completos; con una rueda semicircular (SVG) y aguja arrastrable. Franja estrecha: distancia al centro ≤3 → 4 puntos, ≤9 → 3, ≤15 → 2, más → 0. Cada escala es **un solo eje** con dos extremos opuestos de la misma cualidad («Barato ↔ Caro», «Mal regalo ↔ Buen regalo»), subjetiva para que haya debate. No mezclar dos ideas distintas en una escala (se quitó «Placer culpable ↔ Orgullo total») ni usar escalas puramente físicas. Las escalas pueden repetirse entre partidas y quien da la pista puede pedir «otra escala».
 - **¿Cuánto nos conocemos?:** preguntas de dos opciones; el protagonista puntúa si acierta al menos la mitad.
 - **Charadas:** inclinación opcional con calibración y botones. Incluye **Cuatro rondas por equipos**: descripción, una palabra, mímica y sonidos; mismo mazo en las cuatro fases, 60 s por equipo, el siguiente equipo comienza tras agotar el mazo. Pasar no resta y devuelve la carta a pendientes. Aportaciones de sesión y guardado expreso opcional.
@@ -196,10 +201,10 @@ Elementos por banco de `C.content`. No sumar como contenido exclusivo: existen b
 | impostor | 393 | `'palabra|pista'` (la pista orienta al impostor sin regalar la palabra) |
 | impostorPares | 48 | `'palabra A|palabra B'` |
 | mentiroso | 104 | `'pregunta normal|pregunta distinta'` (respuestas que puedan parecerse) |
-| espia | 152 | `'lugar'` |
-| cifras | 60 parejas | `[pregA, respA, unidadA, pregB, respB, unidadB, min, max]` (min y max solo para años) |
-| estimaciones | 54 | `[pregunta, respuesta, unidad, min, max]` |
-| precios | 70 | `[título, precio, unidad, 0, 0, emoji, detalle, rutaFoto?]` |
+| espia | 147 | `'lugar'` |
+| cifras | 52 parejas | `[pregA, respA, unidadA, pregB, respB, unidadB, min, max]` (min y max solo para años) |
+| estimaciones | 61 | `[pregunta, respuesta, unidad, min, max]` |
+| precios | 98 | `[título, precio, unidad, 0, 0, emoji, detalle, rutaFoto?]` |
 | verdadreto | 94 + 80 | `{ verdad: {cat: [...]}, reto: {cat: [...]} }`; `{j}` = otro jugador |
 | probable | 125 | frase sin el encabezado «¿Quién es más probable que…» |
 | rompehielos | 102 | pregunta |
@@ -220,13 +225,15 @@ Elementos por banco de `C.content`. No sumar como contenido exclusivo: existen b
 | ranking | 240 | elemento a colocar en el ranking |
 | pistaunica | 270 | palabra; banco propio separado de Charadas |
 | contrasena | 270 | palabra; banco propio separado de Charadas |
-| creditos | 67 | `[ruta, qué es, autor, licencia, url]` (no es un banco de juego) |
+| creditos | 81 | `[ruta, qué es, autor, licencia, url]` (no es un banco de juego) |
 
 Todos los bancos (salvo `impostorPares`, `verdadreto` y los numéricos) son objetos `{ categoría: [elementos] }`.
 
 La cuarta tanda añade 12 parejas de cifras, 20 estimaciones, 10 afirmaciones de Verdad o invento, 20 preguntas de Quién lo dijo y 16 castigos sin alcohol. `invento` tenía realmente 84 tarjetas antes de esta tanda, aunque el documento decía 94; ahora sí son 94. Se sustituyó el Socorrista duplicado en la categoría Oficios de Charadas por Relojero. Algunas coincidencias entre categorías son deliberadas (Mago, Mimo, Influencer o Tiburón); el pool las cuenta una sola vez.
 
-`C.sources` cubre los 338 datos factuales de fábrica con `{bank, question, urls, checked, asof, precision}`: 120 preguntas de cifras, 54 estimaciones, 70 precios y 94 V/F. `revision.js` y `referencias.js` aplican correcciones editoriales antes de cargar las identidades. Los resultados de todos los juegos factuales muestran sus referencias. V/F se distribuye entre seis categorías con aproximadamente mitad verdaderas y mitad falsas; astronomía tiene categoría propia.
+`C.sources` cubre los 357 datos factuales de fábrica con `{bank, question, urls, checked, asof, precision}`: 104 preguntas de cifras, 61 estimaciones, 98 precios y 94 V/F. `revision.js`, `referencias.js`, `curacion-cifras.js` y `curacion-precios.js` aplican correcciones editoriales antes de cargar las identidades. Los resultados de todos los juegos factuales muestran sus referencias. V/F se distribuye entre seis categorías con aproximadamente mitad verdaderas y mitad falsas; astronomía tiene categoría propia.
+
+La revisión de Precio justo deja 29 tarjetas en los formatos de compras en conjunto, planes, reparaciones, diferencias, proyectos y precios de época. Las cestas se calculan a partir de tarifas publicadas y los datos que pueden cambiar se juegan con su fecha y condiciones. El sorteo reduce el peso de familias abundantes y de los formatos y familias vistos en las últimas dos tarjetas. Los perfiles nuevos se asignan por contexto, sortean uno de tres topes y usan escala logarítmica para rangos amplios.
 
 `identities.js` conserva IDs permanentes y alias de texto anterior. Al editar contenido, ejecutar `node tools/catalogue.cjs` antes de regenerar la integridad offline. `C.factsOf` reconoce también paráfrasis del mismo dato y `factsMigration` evita reimportar el historial después de un reinicio expreso. El historial compartido viene activado por defecto y admite alternativa independiente.
 
@@ -246,7 +253,7 @@ La cuarta tanda añade 12 parejas de cifras, 20 estimaciones, 10 afirmaciones de
 ## 8. Pendiente y sin verificar
 
 ### Fotos de «Precio justo»
-67 de los 70 artículos tienen foto de Wikimedia Commons (dominio público, CC0 o CC BY/BY-SA), redimensionada a 640×400 como máximo en `img/precios/` (2,4 MB en total). Sin foto, con su emoji: «Facebook compra WhatsApp», «Fichaje de Coutinho» y «Rodar Paranormal Activity». Criterio: **sin retratos de personas reales ni logotipos protagonistas**; para fichajes y compras, imágenes genéricas (estadio, objeto relacionado). La atribución que exigen las licencias está en `js/content/creditos.js` y se muestra en `#/creditos`. Para añadir una foto: guardarla en `img/precios/`, ponerla como octavo elemento del artículo, añadir su crédito en `creditos.js` y su ruta a `FILES` en `sw.js`. Al descargar de Commons, pedir miniaturas de tamaño estándar (p. ej. 500 px): los tamaños no estándar devuelven error 429.
+72 de las 98 tarjetas llevan una imagen de Wikimedia Commons (dominio público, CC0 o CC BY/BY-SA). Se añade cuando ayuda a reconocer el objeto o el escenario y el precio no aparece impreso. Para fichajes y compras se usan imágenes genéricas (estadio, objeto relacionado). La atribución está en `js/content/creditos.js` y se muestra en `#/creditos`. Para añadir una imagen, guardarla en `img/precios/`, asignarla a la tarjeta, añadir su crédito en `creditos.js` y su ruta a `FILES` en `sw.js`.
 
 ### Sin verificar de forma expresa
 Sergio ha probado la versión anterior en su móvil sin detectar problemas. Siguen pendientes las pruebas específicas de selector de dedos multitáctil, inclinación en Charadas (en iPhone exige permiso), voz de Hombres Lobo, vibración, compartir resultado como imagen, instalación y uso sin conexión en móviles reales, y `servir.bat`. El arranque sin conexión y la recuperación ante errores de servidor sí se comprueban ahora en Chrome de escritorio con tamaño de móvil.
