@@ -1,4 +1,4 @@
-/* Juegos de estimación numérica que comparten banco de preguntas y la barra logarítmica:
+/* Juegos de estimación numérica que comparten la barra de estimación:
    «Impostor de cifras», «A ojo», «Precio justo» y «Subasta de cifras». */
 (function (C) {
   const { h, btn } = C;
@@ -8,7 +8,6 @@
   /* Una pregunta suelta es [pregunta, respuesta, unidad, mínimo, máximo]. Las parejas del banco «cifras» llevan dos. */
   const sol = (a, u) => C.big(a) + (u ? ' ' + u : '');
   const isYear = (it) => !it[2] && it[3] >= 500;
-  const singles = C.estimatePool;
   const estimateDraw = (key, items, settings) => C.draw(key, items, {
     weight: (_, family) => family === 'planetas' && !settings.cats.includes('espacio') ? 0.4 : 1,
   });
@@ -75,12 +74,14 @@
       if (C.content.precios.tecno.some(([title]) => title === it[0]) && !/^Crear y promocionar/.test(it[0])) return it[5] === '🚙' ? 1 : 0;
       return 4;
     }
+    if (it[2] === 'km' && /coche lunar/i.test(it[0])) return 0;
+    if (it[2] === 'km' && /diámetro de .*la luna de/i.test(it[0])) return 1;
     if (it[2] === 'km' && !['planetas', 'espacio'].includes(C.estimateFamily(it))) return 1;
     if (it[2] === 'm' && /\bavión\b|montaña rusa|Shambhala/i.test(it[0])) return 0;
     if (it[2] === 'litros' && /maletero|depósito de combustible|bañera/i.test(it[0])) return 0;
-    if (/^(países|huesos|°C(?: bajo cero)?|s|min|horas|días|meses|m\/s|km\/h|cm|mm|g|mg|kcal|cuerdas|teclas|caracteres|episodios|goles|Óscar|ingredientes|vehículos|plazas|torres)$/.test(it[2])) return 0;
-    if (/^(m|toneladas|escalones|lenguas|especies|municipios|pasajeros|piezas|paneles|pelos|entradas|espectadores)$/.test(it[2])) return 1;
-    if (/^(km\/s|palabras|km²|litros|latidos|azulejos|remaches|dispositivos|bitcoins|artículos)$/.test(it[2])) return 2;
+    if (/^(países|huesos|°C(?: bajo cero)?|s|min|horas|días|meses|m\/s|km\/h|cm|mm|g|mg|kg|ml|kcal|cuerdas|teclas|caracteres|episodios|goles|Óscar|ingredientes|vehículos|plazas|torres|canciones|puntos|pruebas|nominaciones|medallas|misiones|temporadas|vueltas|millones|miles de millones)$/.test(it[2])) return 0;
+    if (/^(m|toneladas|escalones|lenguas|especies|municipios|pasajeros|piezas|paneles|pelos|entradas|espectadores|funciones)$/.test(it[2])) return 1;
+    if (/^(km\/s|palabras|km²|m²|litros|latidos|azulejos|remaches|dispositivos|bitcoins|artículos)$/.test(it[2])) return 2;
     return 4;
   };
   C.numberScale = (cards, random = Math.random) => {
@@ -88,7 +89,8 @@
     if (cards.every(isPercent)) return { min: 0, max: 100, linear: true, decimals: 2, exact: true };
     const price = cards.length === 1 && pricePresets[C.priceMeta[cards[0][0]]?.profile];
     if (price) return { min: 0, max: price.tops[Math.floor(random() * price.tops.length)], limit: 1e12, linear: !!price.linear, decimals: 2, exact: true };
-    const tops = presets[Math.max(...cards.map(profile))];
+    const nationalParkArea = cards.every((card) => card[2] === 'km²' && /Parque Nacional de (Doñana|Sierra Nevada)\b/i.test(card[0]));
+    const tops = nationalParkArea ? [2000, 5000, 10000] : presets[Math.max(...cards.map(profile))];
     return { min: 0, max: tops[Math.floor(random() * tops.length)], limit: 1e12, linear: false, decimals: cards.every((it) => it[5]) ? 2 : undefined, exact: true };
   };
   const dialFor = (it, scale, value) => C.dial({ ...scale, unit: isYear(it) ? 'año' : it[2], value });
@@ -232,7 +234,7 @@
       'Quien más se acerque gana un punto. Al final de las rondas, gana quien tenga más.',
     ],
     cats: allCats, settings: [rounds, { ...interaction, options: interaction.options.concat([['oral', 'En voz alta, una persona anota']]) }],
-    play: (ctx) => estimate(ctx, 'aojo', singles(ctx.s)),
+    play: (ctx) => estimate(ctx, 'aojo', C.decks(ctx.game, ctx.s)[0].pool),
   });
 
   C.register({
@@ -262,7 +264,7 @@
 
     play(ctx) {
       const P = ctx.players, s = ctx.s, n = P.length, pts = P.map(() => 0);
-      const pool = singles(s).filter((x) => !isYear(x));
+      const pool = C.decks(ctx.game, s)[0].pool;
       let round = 0, cur = C.rnd(n);
       (function next() {
         round++;

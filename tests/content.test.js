@@ -36,12 +36,12 @@ test('todos los bancos conservan su formato y no tienen duplicados dentro de una
 test('todos los datos factuales tienen referencia, fecha, contexto y precisión', () => {
   const { C } = loadApp();
   const size = (bank) => Object.values(C.content[bank]).flat().length;
-  assert.equal(size('cifras'), 52);
-  assert.equal(size('estimaciones'), 61);
+  assert.equal(size('cifras'), 70);
+  assert.equal(size('estimaciones'), 122);
   assert.equal(size('invento'), 94);
   assert.equal(size('quienlodijo'), 86);
   assert.equal(size('castigos'), 66);
-  assert.equal(C.sources.length, 357);
+  assert.equal(C.sources.length, 454);
   for (const bank of ['cifras', 'estimaciones', 'precios', 'invento']) {
     for (const item of Object.values(C.content[bank]).flat()) {
       const questions = bank === 'cifras' ? [item[0], item[3]] : bank === 'invento' ? [item.split('|')[1]] : [item[0]];
@@ -104,7 +104,7 @@ test('Precio justo ofrece los seis formatos revisados con identificadores establ
 test('la curación conserva mitades aprobadas, depura El Espía e ilustra las nuevas estimaciones', () => {
   const { C } = loadApp();
   const game = C.games.find((item) => item.id === 'aojo');
-  const deck = C.estimatePool({ cats: game.cats.map(({ id }) => id) });
+  const [{ pool: deck }] = C.decks(game, { cats: game.cats.map(({ id }) => id) });
   const titles = deck.map(([title]) => title);
   for (const title of [/hermanos Wright/, /Moscú–Vladivostok/, /Mulhacén/, /GSM/, /Vine/, /plátano crudo/, /paracaidista/, /latidos.*treinta|late un corazón en treinta/, /azulejos recubren/, /se estableció el curso del Colorado/]) {
     assert.ok(!titles.some((question) => title.test(question)), String(title));
@@ -113,18 +113,23 @@ test('la curación conserva mitades aprobadas, depura El Espía e ilustra las nu
     assert.ok(titles.some((question) => title.test(question)), String(title));
   }
   assert.equal(titles.filter((title) => title.includes('Everest')).length, 1);
-  assert.equal(titles.filter((title) => title.includes('Estatua de la Libertad')).length, 2);
+  const statues = C.estimatePool({ cats: game.cats.map(({ id }) => id) }).filter(([title]) => title.includes('Estatua de la Libertad'));
+  assert.equal(statues.length, 2);
+  assert.equal(titles.filter((title) => title.includes('Estatua de la Libertad')).length, 1);
   const places = Object.values(C.content.espia).flat();
   for (const item of ['Aula magna', 'Reprografía', 'Sala de estudio 24 horas', 'Mercado de abastos', 'Romería']) assert.ok(!places.includes(item), item);
   assert.ok(Object.values(C.content.impostor).flat().some((item) => item.startsWith('Mercado de abastos|')));
+  const auction = C.games.find(({ id }) => id === 'subasta');
+  const [{ pool: auctionDeck }] = C.decks(auction, { cats: auction.cats.map(({ id }) => id) });
+  const illustrated = new Set([...deck, ...auctionDeck].map(([title]) => title));
   for (const [title, [file, alt]] of Object.entries(C.estimatePhotos)) {
-    assert.ok(titles.includes(title), title);
+    assert.ok(illustrated.has(title), title);
     assert.ok(alt.trim() && fs.existsSync(path.join(ROOT, file)), file);
     assert.ok(C.content.creditos.some(([source]) => source === file), file);
   }
 });
 
-test('las parejas de Impostor se equilibran sin cambiar las preguntas de A ojo ni sus identificadores', () => {
+test('las parejas de Impostor conservan datos verificables e identificadores estables', () => {
   const { C } = loadApp();
   const game = C.games.find((item) => item.id === 'cifras');
   const settings = C.loadCfg(game).s;
@@ -143,7 +148,16 @@ test('las parejas de Impostor se equilibran sin cambiar las preguntas de A ojo n
       assert.deepEqual(pair.slice(offset, offset + 3), estimates.get(title).slice(0, 3));
     }
   }
-  assert.equal(pairs.length, original.length);
+  assert.equal(pairs.length, 50);
+  const removed = /Mammoth Cave|La ratonera|librería BILLY|telescopio espacial Hubble|telescopio espacial James Webb/;
+  assert.ok([...estimates.keys()].every((title) => !removed.test(title)));
+  const parks = pairs.find(([title]) => title.includes('Parque Nacional de Doñana'));
+  const parkQuestions = [parks.slice(0, 3), parks.slice(3, 6)].map((question) => question.concat(parks.slice(6)));
+  assert.deepEqual([0, 0.4, 0.75].map((draw) => C.numberScale(parkQuestions, () => draw).max), [2000, 5000, 10000]);
+  const airbus = pairs.find(([title]) => title.includes('campana Big Ben'));
+  const previousAirbus = [...airbus];
+  previousAirbus[3] = '¿Cuántas toneladas de carga útil admite el Airbus A400M según su ficha de carga de 2025?';
+  assert.equal(C.cardId(previousAirbus), C.cardId(airbus));
   const close = (items) => items.filter((row) => row[2] && row[5] && Math.max(row[1], row[4]) <= 1.5 * Math.min(row[1], row[4])).length;
   assert.ok(close(pairs) < close(original) / 2);
   for (const title of ['Revolución francesa', 'primera parte de «El Quijote»']) {
@@ -153,6 +167,30 @@ test('las parejas de Impostor se equilibran sin cambiar las preguntas de A ojo n
   assert.ok(!buzz[0].includes('con sus cinco plazas en uso'));
   const old = [buzz[0].replace('2022?', '2022 con sus cinco plazas en uso?'), ...buzz.slice(1)];
   assert.equal(C.cardId(buzz), C.cardId(old));
+});
+
+test('los tres juegos de cifras reparten todos los datos sin compartir ninguna respuesta factual', () => {
+  const { C } = loadApp();
+  const owners = new Map();
+  for (const [id, count, added] of [['aojo', 88, 29], ['subasta', 74, 32], ['cifras', 50, 18]]) {
+    const game = C.games.find((item) => item.id === id);
+    const [{ pool }] = C.decks(game, { cats: game.cats.map((cat) => cat.id) });
+    assert.equal(pool.length, count, id);
+    const newCards = pool.filter((card) => C.factsOf(card).every((fact) => C.newNumberFacts.has(fact)));
+    assert.equal(newCards.length, added, id);
+    for (const card of newCards) {
+      const questions = id === 'cifras' ? [card.slice(0, 3).concat(card.slice(6)), card.slice(3, 6).concat(card.slice(6))] : [card];
+      const scale = C.numberScale(questions, () => 0);
+      assert.ok(scale.max < 1e12 && questions.every((item) => item[1] >= scale.min && item[1] <= scale.max), card[0]);
+      assert.match(C.cardId(card), /^c\d+$/);
+    }
+    for (const card of pool) for (const fact of C.factsOf(card)) {
+      assert.ok(!owners.has(fact), `${card[0]} aparece en ${owners.get(fact)} y ${id}`);
+      owners.set(fact, id);
+    }
+  }
+  assert.equal(owners.size, 262);
+  assert.equal(C.newNumberFacts.size, 97);
 });
 
 test('la caché incluye scripts, estilos, manifest, iconos y todas las fotos y créditos', () => {

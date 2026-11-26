@@ -210,7 +210,14 @@
     }
     return chosen;
   };
-  C.forget = (key) => { usedMem[key] = []; seenMem[key] = []; delete pending[key]; store.set('used:' + key, []); if (shared(key)) { usedMem.facts = []; store.set('used:facts', []); } };
+  C.forget = (key) => {
+    usedMem[key] = []; seenMem[key] = []; delete pending[key]; store.set('used:' + key, []);
+    if (!shared(key)) return;
+    const game = C.games.find((item) => item.id === key);
+    const facts = new Set(C.decks(game, { cats: game.cats.map(({ id }) => id) }).flatMap(({ pool }) => pool.flatMap(C.factsOf)));
+    usedMem.facts = usedOf('facts').filter((id) => !facts.has(id));
+    store.set('used:facts', usedMem.facts);
+  };
   C.resetDeckMemory = () => {
     [usedMem, seenMem, pending].forEach((mem) => Object.keys(mem).forEach((key) => delete mem[key]));
     recentFamilies.length = 0;

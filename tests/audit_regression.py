@@ -290,7 +290,13 @@ class Audit(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.page.evaluate("Corrillo.store.get('night',{})"), {'Ana': 1, 'Pablo': 1, 'Sol': 1})
 
     async def test_subasta_timeout_passes_without_bid_and_challenges_with_bid(self):
-        await self.page.evaluate('''() => {Math.random=()=>0;Corrillo.content.cifras={general:[['Pregunta A',10,'cosas','Pregunta B',20,'cosas',0,0]]};Corrillo.content.estimaciones={};}''')
+        await self.page.evaluate('''() => {
+          const C = Corrillo;
+          Math.random = () => 0;
+          C.content.cifras = {general: [['Pregunta A', 10, 'cosas', 'Pregunta B', 20, 'cosas', 0, 0]]};
+          C.content.estimaciones = {};
+          for (const item of C.estimatePool({cats: ['general']})) C.numberDeckOwners.set(C.factsOf(item)[0], 'subasta');
+        }''')
         await self.start('subasta', ['Ana', 'Luis', 'Eva'], {'decision': 10, 'rounds': 1, 'cats': ['general']})
         await expect(self.page.locator('.stage .lead')).to_contain_text('Ana')
         await self.page.clock.fast_forward(11000)
@@ -307,6 +313,7 @@ class Audit(unittest.IsolatedAsyncioTestCase):
         await self.page.evaluate("""() => {
           Corrillo.content.cifras = { ciencia: [['Pregunta A', 65, '%', 'Pregunta B', 85, '%', 0, 0]] };
           Corrillo.content.estimaciones = {};
+          for (const item of Corrillo.estimatePool({cats: ['ciencia']})) Corrillo.numberDeckOwners.set(Corrillo.factsOf(item)[0], 'subasta');
         }""")
         await self.start('subasta', ['Ana', 'Luis'], {'rounds': 1, 'cats': ['ciencia']})
         await expect(self.page.get_by_role('slider')).to_have_attribute('aria-valuemax', '100')
@@ -397,6 +404,7 @@ class Audit(unittest.IsolatedAsyncioTestCase):
         await self.page.evaluate('''() => {
           Corrillo.content.cifras.general = [];
           Corrillo.content.estimaciones.general = [['¿Cuántos metros mide la pista?', 900, 'm', 0, 0]];
+          Corrillo.numberDeckOwners.set(Corrillo.factsOf(Corrillo.content.estimaciones.general[0])[0], 'subasta');
           Math.random = () => 0;
         }''')
         await self.start('subasta', ['Ana', 'Luis', 'Eva'], {'rounds': 2, 'decision': 10, 'cats': ['general']})

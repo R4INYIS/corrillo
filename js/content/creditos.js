@@ -1,5 +1,17 @@
-/* Créditos de las fotos. [ruta, qué es, autor, licencia, ficha en Wikimedia Commons] */
+/* Créditos de las fotos. [ruta, qué es, autor, licencia o procedencia, enlace a la fuente] */
 Corrillo.content.creditos = [
+  ["img/cifras/disneyland-paris-castillo.jpg","Castillo de la Bella Durmiente, Disneyland París","Alias 0591 (René Mensen)","CC BY 2.0","https://www.flickr.com/photos/renemensen/7149477867/"],
+  ["img/cifras/lego-coliseo-frontal-elevada.jpg","LEGO Coliseo de Roma montado, set 10276","The LEGO Group, vía Awesome Inventions","Fotografía de prensa · Corrillo es un proyecto independiente","https://www.awesomeinventions.com/lego-roman-colosseum/"],
+  ["img/cifras/gateway-arch.jpg","Arco Gateway de San Luis","Daniel Schwen","CC BY-SA 4.0 · miniatura","https://commons.wikimedia.org/wiki/File:Gateway_Arch_complete.jpg"],
+  ["img/cifras/ferry-ollis.jpg","Ferry Sandy Ground, clase Ollis","TheCatalyst31","CC BY-SA 4.0 · miniatura","https://commons.wikimedia.org/wiki/File:Sandy_Ground,_Staten_Island_Ferry.jpg"],
+  ["img/cifras/boeing-747-8.jpg","Boeing 747-8 de Lufthansa","Kiefer.","CC BY-SA 2.0 · miniatura","https://commons.wikimedia.org/wiki/File:Lufthansa_Boeing_747-8_(16278601112).jpg"],
+  ["img/cifras/torre-cn.jpg","Torre CN de Toronto","Fitri Penyalai","CC BY-SA 4.0 · miniatura","https://commons.wikimedia.org/wiki/File:CN_Tower_Toronto,_Kanada.jpg"],
+  ["img/cifras/icon-of-the-seas.jpg","Crucero Icon of the Seas","Corey Seeman · recorte de Ahecht","CC BY-SA 4.0 · miniatura","https://commons.wikimedia.org/wiki/File:Icon_of_the_Seas_Puerto_Rico_2025_(cropped).jpg"],
+  ["img/cifras/lego-halcon-milenario.jpg","LEGO Halcón Milenario, set 75192","Brickset","CC BY 2.0","https://www.flickr.com/photos/brickset/36462170093/"],
+  ["img/cifras/lego-titanic.jpg","LEGO Titanic, set 10294","The LEGO Group","Fotografía de prensa · Corrillo es un proyecto independiente","https://www.lego.com/en-ie/aboutus/news/2021/october/lego-titanic"],
+  ["img/cifras/palais-garnier.jpg","Auditorio del Palais Garnier","Naoya Ikeda · edición de Robert.Allen","CC BY-SA 3.0 · miniatura","https://commons.wikimedia.org/wiki/File:Palais_Garnier_auditorium_and_stage.jpg"],
+  ["img/cifras/madison-square-garden.jpg","Interior del Madison Square Garden","Niels257","CC BY-SA 3.0 · miniatura","https://commons.wikimedia.org/wiki/File:New_York_Knicks.JPG"],
+  ["img/cifras/airbus-a321xlr.jpg","Airbus A321XLR de Iberia","Acroterion","CC BY-SA 4.0 · miniatura","https://commons.wikimedia.org/wiki/File:Iberia_Airbus_A321XLR_EC-OIL_MD1.jpg"],
   ["img/precios/kodak-1888.jpg", "Cámara Kodak original, 1888", "Autor desconocido · Scientific American", "Dominio público", "https://commons.wikimedia.org/wiki/File:Cutaway_front_view_of_first_Kodak_camera.jpg"],
   ["img/precios/retiro-barcas.jpg", "Barcas del Retiro", "Diario de Madrid · Ayuntamiento de Madrid", "CC BY 4.0 · miniatura", "https://commons.wikimedia.org/wiki/File:El_Estanque_del_Retiro_renueva_su_flota_e_incluye_barcas_a_remo_adaptadas_a_silla_de_ruedas_01.jpg"],
   ["img/precios/sagrada-familia.jpg", "Exterior de la Sagrada Família", "Joseolgon", "CC BY-SA 4.0 · miniatura", "https://commons.wikimedia.org/wiki/File:Exterior_of_the_Sagrada_Fam%C3%ADlia_(1).jpg"],

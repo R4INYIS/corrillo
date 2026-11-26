@@ -134,9 +134,9 @@
     .flatMap((x) => [[x[0], x[1], x[2], x[6], x[7]], [x[3], x[4], x[5], x[6], x[7]]])
     .concat(C.pool(C.content.estimaciones, cats));
   C.estimateTopics = [
-    { id: 'deporte', label: 'Deporte', text: /baloncesto|balón|Messi|Barça|fútbol|maratón|estadio|Usain Bolt|olímpic/i },
-    { id: 'espacio', label: 'Astronomía', text: /Tierra a la Luna|del Sol|solar|universo|Venus|Neptuno|Marte|Saturno|Júpiter/i },
-    { id: 'geografia', label: 'Geografía y lugares', text: /municipios|Everest|cascada|Burj Khalifa|Gran Cañón|océano|Sahara|superficie terrestre|Estatua de la Libertad|Torre Eiffel|San Mamés|Oceanogràfic|London Eye|Sagrada Familia|Museo del Prado/i },
+    { id: 'deporte', label: 'Deporte', text: /baloncesto|balón|Messi|Barça|fútbol|maratón|estadio|Usain Bolt|olímpic|Wimbledon|fórmula 1|Le Mans|\bNBA\b|La Vuelta|Eurocopa|jabalina|atletismo|Sotomayor|Duplantis/i },
+    { id: 'espacio', label: 'Astronomía', text: /Tierra a la Luna|del Sol|solar|universo|Venus|Neptuno|Marte|Saturno|Júpiter|Apolo 1[17]|Saturno V|estación espacial|telescopio espacial|transbordador espacial/i },
+    { id: 'geografia', label: 'Geografía y lugares', text: /municipios|Everest|cascada|Burj Khalifa|Gran Cañón|océano|Sahara|superficie terrestre|Estatua de la Libertad|Torre Eiffel|San Mamés|Oceanogràfic|London Eye|Sagrada Familia|Museo del Prado|canal de Panamá|Skytree|monte Fuji|Mammoth Cave|Barrera de Coral|Torre CN|Taj Mahal|Trans Canada Trail/i },
   ];
   const estimateFamilies = [
     ['planetas', 'Planetas', /planeta|Mercurio|Venus|Marte|Júpiter|Saturno|Urano|Neptuno|Tierra al Sol/i],
@@ -201,7 +201,7 @@
     if (g.id === 'bomba') return [{ key: 'bomba', label: 'Tarjetas', pool: C.bombPool(s) }];
     const key = g.id, bank = { precio: 'precios' }[key] || key;
     const content = key === 'cifras' && C.impostorCifras ? C.impostorCifras : C.content[bank];
-    const pool = ['aojo', 'subasta'].includes(key) ? C.estimatePool(s).filter((x) => key !== 'subasta' || x[2] || x[3] < 500) : C.pool(content, s.cats);
+    const pool = ['aojo', 'subasta'].includes(key) ? C.numberDeck(key, s) : C.pool(content, s.cats);
     return [{ key, label: 'Tarjetas', pool, repeat: key === 'onda' }];
   };
 

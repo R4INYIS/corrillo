@@ -2,7 +2,7 @@
 (function (C) {
   'use strict';
   const { h, btn } = C;
-  C.VERSION = '2026.11.24-curacion';
+  C.VERSION = '2026.11.26-mazos-cifras';
   let identities = null, tagged = null;
   const idMap = () => {
     if (!identities) identities = new Map((C.stableCards || []).flatMap((row) => row.slice(1).map((key) => [key, row[0]])));
@@ -57,9 +57,9 @@
       h('p', { class: 'muted' }, 'Todas las opciones están permitidas por defecto. Marca lo que quieras excluir de las tarjetas.'),
       Object.entries(C.tagLabels).map(([tag, label]) => h('label', { class: 'srow' }, 'Excluir: ' + label,
         h('input', { type: 'checkbox', checked: selected.has(tag), onchange: (e) => { e.target.checked ? selected.add(tag) : selected.delete(tag); C.store.set('filters', Array.from(selected)); } }))),
-      h('label', { class: 'srow' }, 'Compartir historial factual entre A ojo, Subasta e Impostor de cifras',
+      h('label', { class: 'srow' }, 'Tener en cuenta el historial de los mazos numéricos anteriores',
         h('input', { type: 'checkbox', checked: C.store.get('sharedFacts', true), onchange: (e) => { C.store.set('sharedFacts', e.target.checked); C.resetDeckMemory(); } })),
-      h('p', { class: 'muted small' }, 'El historial compartido evita reutilizar respuestas aprendidas en los otros juegos. Reiniciarlo desde cualquiera afecta a los datos compartidos.'));
+      h('p', { class: 'muted small' }, 'A ojo, Subasta e Impostor de cifras tienen mazos propios. Esta opción da prioridad a los datos que aún no habéis jugado desde este dispositivo.'));
   };
   const reportBody = (report) => ['Juego: ' + report.game, 'Tarjeta: ' + report.id, 'Versión: ' + C.VERSION, 'Motivo: ' + report.reason, '', report.comment].join('\n');
   C.feedbackURL = (report) => 'https://github.com/R4INYIS/corrillo/issues/new?title=' + encodeURIComponent('[Feedback] ' + report.game + ': ' + report.reason) + '&body=' + encodeURIComponent(reportBody(report));

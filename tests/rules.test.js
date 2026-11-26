@@ -128,20 +128,24 @@ test('invitado aísla nombres, marcador e historial y recupera los datos anterio
   assert.equal(C.nightRows().has('luis'), false);
 });
 
-test('el historial factual migra hashes antiguos, une paráfrasis y permite reiniciar sin reimportar', () => {
+test('el historial anterior reconoce los datos que cambiaron de mazo y el reinicio es por juego', () => {
   const old = loadApp().C;
   const pair = old.factualArchive.pairs.find((item) => item[0].includes('municipios'));
   const previous = old.cardAliases.find(([before, after]) => Array.isArray(before) && before.length === 8 && JSON.stringify(after) === JSON.stringify(pair))[0];
   const { C } = loadApp({ 'corrillo:used:cifras': JSON.stringify([old.legacyId(previous)]) });
   const active = C.estimatePool({ cats: ['general', 'records'] });
   const everest = active.concat(C.factualArchive.singles).filter((item) => item[0].includes('Everest'));
-  assert.equal(C.unplayed('subasta', everest), 0, 'el dato visto con otra redacción también se reconoce');
-  C.forget('subasta'); C.resetDeckMemory();
-  assert.equal(C.unplayed('subasta', everest), 2, 'el reinicio expreso no importa otra vez el historial anterior');
-  C.draw('aojo', [everest[0]]); C.commit();
-  assert.equal(C.unplayed('cifras', [pair]), 0);
-  C.store.set('sharedFacts', false);
-  assert.equal(C.unplayed('subasta', [everest[1]]), 1, 'la alternativa independiente se conserva');
+  assert.equal(C.unplayed('aojo', everest), 0, 'el dato visto con otra redacción también se reconoce');
+  const [bid] = C.numberDeck('subasta', { cats: ['internet'] });
+  C.draw('subasta', [bid]); C.commit();
+  C.forget('aojo'); C.resetDeckMemory();
+  assert.equal(C.unplayed('aojo', everest), 2, 'el reinicio expreso no importa otra vez el historial anterior');
+  assert.ok(C.store.get('used:facts').includes(C.factsOf(bid)[0]));
+
+  const former = old.estimatePool({ cats: ['general'] }).find(([title]) => title.includes('Revolución francesa'));
+  const restored = loadApp({ 'corrillo:used:aojo': JSON.stringify([old.cardId(former)]) }).C;
+  const current = restored.impostorCifras.general.find(([title]) => title === former[0]);
+  assert.equal(restored.unplayed('cifras', [current]), 0, 'Impostor evita la pareja si un lado ya se jugó en A ojo');
 });
 
 test('la exportación invitada recoge su sesión y conserva las nuevas claves al restaurar', () => {
