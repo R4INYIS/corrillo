@@ -86,9 +86,14 @@ async def main():
             await idle.goto(url)
             await idle.wait_for_function('navigator.serviceWorker.controller !== null')
             await page.bring_to_front()
+            await page.evaluate('window.corrilloTestInitialWorker = navigator.serviceWorker.controller')
             Handler.next_version = True
             await page.evaluate('navigator.serviceWorker.getRegistration().then(reg=>reg.update())')
-            await page.wait_for_function("caches.keys().then(keys => keys.includes('corrillo-vtestB'))")
+            # La caché de B se crea al empezar la instalación. Espera a que B controle la página.
+            await page.wait_for_function('''() => {
+                const controller = navigator.serviceWorker.controller;
+                return controller?.state === 'activated' && controller !== window.corrilloTestInitialWorker;
+            }''')
             # Una pestaña nueva recibe B aunque otra siga jugando con A.
             newcomer = await context.new_page()
             await newcomer.goto(url)
