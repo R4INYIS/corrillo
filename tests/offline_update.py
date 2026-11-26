@@ -56,10 +56,23 @@ async def main():
             browser = await p.chromium.launch(channel=None if channel == 'chromium' else channel)
             context = await browser.new_context(viewport={'width': 390, 'height': 844})
             page = await context.new_page()
-            url = f'http://127.0.0.1:{server.server_port}/index.html'
+            url = f'http://127.0.0.1:{server.server_port}/'
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
-            await page.goto(url)
+            release_core = asyncio.Event()
+
+            async def hold_core(route):
+                await release_core.wait()
+                await route.continue_()
+
+            await page.route('**/js/core/core.js', hold_core)
+            await page.goto(url, wait_until='commit')
+            try:
+                await page.wait_for_function('!!window.corrilloRegistration && !window.Corrillo')
+            finally:
+                release_core.set()
+            await page.wait_for_load_state('domcontentloaded')
+            await page.unroute('**/js/core/core.js', hold_core)
             await page.evaluate('navigator.serviceWorker.ready')
             await page.wait_for_function('navigator.serviceWorker.controller !== null')
             await expect(page.locator('#offline-status')).to_contain_text('Disponible sin conexión')

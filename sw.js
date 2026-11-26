@@ -1,10 +1,11 @@
 /* Corrillo — service worker: guarda la app para jugar sin conexión.
    Al cambiar archivos, sube el número de VERSION para que los móviles descarguen la versión nueva. */
-const VERSION = 'corrillo-v18';
+const VERSION = 'corrillo-v19';
 const FILES = [
   "./",
   "index.html",
   "abrir.html",
+  "js/core/actualizaciones.js",
   "manifest.webmanifest",
   "css/styles.css",
   "icons/icon-180.png",
@@ -132,9 +133,10 @@ const ESSENTIAL = FILES.filter((path) => !path.startsWith('img/'));
 const OPTIONAL = FILES.filter((path) => path.startsWith('img/'));
 /* Generado por node tools/offline.cjs después de editar recursos. */
 const INTEGRITY = {
-  "./": "sha256-w+FMavr5H9kMEPIxstuOKkIClWlbBULlSntu45KdvT4=",
-  "index.html": "sha256-w+FMavr5H9kMEPIxstuOKkIClWlbBULlSntu45KdvT4=",
-  "abrir.html": "sha256-YcJbx3OV4oLWlWbG1XdW+TYCYsmY6bbFeFtLdN9LLXs=",
+  "./": "sha256-bt/5/YaHDBUUgPXgGUjV31araviNej+Gbb58hzjoQCw=",
+  "index.html": "sha256-bt/5/YaHDBUUgPXgGUjV31araviNej+Gbb58hzjoQCw=",
+  "abrir.html": "sha256-+ElV7z3ez1nLKmI8yS91Bs7V1xeVN0kryY6otpM9uIM=",
+  "js/core/actualizaciones.js": "sha256-EIGQT4kvj+Y2x/DnHO0pJgCa5NetQbre4ch70MdL92Y=",
   "manifest.webmanifest": "sha256-rQd3xTjpWDTuvkO/KkpFVtvkBhxMFczAWCMzBYgLWtw=",
   "css/styles.css": "sha256-tQbS3JbZ5olp8kqg7rL+LzBjNbCplFSpTHo3hhjiTrM=",
   "icons/icon-180.png": "sha256-7NL2kBa4CWKtv8L35rNpMPxxCSdw178zMpvWkXnzY/I=",
@@ -147,7 +149,7 @@ const INTEGRITY = {
   "js/content/palabras.js": "sha256-tOXG/JBFnAkc47/fJhgjesZWkmyupplpmvTkap+JouQ=",
   "js/content/preguntas.js": "sha256-wZcEgwSl+vZzcxqPYlqVpA1L61lXsouFQYBPxPtuIrM=",
   "js/content/universidad.js": "sha256-Mg6zxZEddgaDQ1IkgKmboepHRgumlY8jTKYYcycv5f0=",
-  "js/core/core.js": "sha256-oqBVEkN+qHPcHGCabDm+qxToLfNqAkz1+6qU2HLLkQ8=",
+  "js/core/core.js": "sha256-LCMcrPWFuxgKYo1FLm4jar/WSTjBLl90xwu9snQUuDE=",
   "js/core/library.js": "sha256-xy07COtzuwVw5yxgbcfbcvj2U3TPXUBO+ZmPYbjm8I0=",
   "js/core/rules.js": "sha256-g4sPPuDAYyrgw3Yy5eE14MVk/apvLpCny3Cl98TlYOE=",
   "js/core/experience.js": "sha256-ebj0GLaCAdESuT7vq8U6sWdyucB9JKDtv5N8m+vbayk=",

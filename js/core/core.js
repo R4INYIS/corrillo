@@ -1157,14 +1157,17 @@
 
   let swRegistration = null, offlineReady = false, offlineFailed = false, reloadPending = false, offlineImages = null;
   function reloadIfIdle() {
-    if (!reloadPending || session || document.hidden) return false;
+    if (!reloadPending || session || document.hidden || document.readyState === 'loading') return false;
     location.reload();
     return true;
   }
-  function checkForUpdate() {
-    if (reloadIfIdle() || document.hidden || !swRegistration?.active) return;
+  function checkClientVersion() {
+    if (reloadIfIdle() || document.hidden || !swRegistration?.active) return false;
     if (!session) swRegistration.active.postMessage({ type: 'CHECK_CLIENT_VERSION' });
-    if (!navigator.onLine || swRegistration.installing || swRegistration.waiting) return;
+    return true;
+  }
+  function checkForUpdate() {
+    if (!checkClientVersion() || !navigator.onLine || swRegistration.installing || swRegistration.waiting) return;
     swRegistration.update().catch(() => {}); // La copia instalada sigue disponible cuando falla la conexión.
   }
   function offlinePanel() {
@@ -1192,7 +1195,7 @@
     if (session) wake(true);
     checkForUpdate();
   });
-  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  if (window.corrilloRegistration) {
     const serviceWorker = navigator.serviceWorker;
     let controller = serviceWorker.controller;
     serviceWorker.addEventListener('controllerchange', () => {
@@ -1204,9 +1207,9 @@
     });
     window.addEventListener('online', checkForUpdate);
     window.addEventListener('focus', checkForUpdate);
-    serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    window.corrilloRegistration.then((reg) => {
       swRegistration = reg; refreshOffline();
-      checkForUpdate();
+      checkClientVersion();
       serviceWorker.ready.then((ready) => {
         offlineReady = true; refreshOffline();
         if (ready.active) { ready.active.postMessage({ type: 'OFFLINE_STATUS' }); ready.active.postMessage({ type: 'WARM_IMAGES' }); }

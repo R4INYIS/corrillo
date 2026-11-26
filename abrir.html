@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Abriendo Corrillo</title>
+  <script src="js/core/actualizaciones.js"></script>
 </head>
 <body>
   <p role="status">Buscando la versión más reciente de Corrillo…</p>
@@ -12,7 +13,7 @@
     (function () {
       const open = () => location.replace('index.html');
       const serviceWorker = navigator.serviceWorker;
-      if (!serviceWorker) return open();
+      if (!window.corrilloRegistration) return open();
       const timeout = setTimeout(open, 15000);
       const ready = () => { clearTimeout(timeout); open(); };
       serviceWorker.addEventListener('controllerchange', ready, { once: true });
@@ -20,9 +21,8 @@
         const match = /^corrillo-v(\d+)$/.exec(data?.version);
         if (data?.type === 'OFFLINE_STATUS' && match && Number(match[1]) >= 18) ready();
       });
-      serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((registration) => {
+      window.corrilloRegistration.then((registration) => {
         registration.active?.postMessage({ type: 'OFFLINE_STATUS' });
-        if (registration.active && !registration.installing) return registration.update();
       }).catch(ready);
     })();
   </script>
