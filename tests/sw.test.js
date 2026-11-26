@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { ROOT } = require('./helpers');
 const SCOPE = 'https://example.test/corrillo/';
 function worker(fetcher) {
-  const handlers = {}, saved = new Map(), deleted = [], state = { skipped: 0, claimed: 0, failPut: false };
+  const handlers = {}, saved = new Map(), deleted = [], state = { skipped: 0, claimed: 0, failPut: false, windows: [] };
   const cache = {
     async match(key) { return saved.get(String(key))?.clone(); },
     async put(key, response) { if (state.failPut) throw new Error('quota'); saved.set(String(key), response); },
@@ -15,7 +15,8 @@ function worker(fetcher) {
   const context = {
     URL, Set, Response, Request, fetch: fetcher,
     caches: { open: async () => cache, keys: async () => ['corrillo-v0', context.cacheVersion, 'otra-app'], delete: async (key) => deleted.push(key) },
-    self: { registration: { scope: SCOPE }, addEventListener: (name, fn) => (handlers[name] = fn), skipWaiting: () => state.skipped++, clients: { claim: async () => state.claimed++ } },
+    self: { registration: { scope: SCOPE }, addEventListener: (name, fn) => (handlers[name] = fn), skipWaiting: () => state.skipped++,
+      clients: { claim: async () => state.claimed++, matchAll: async () => state.windows } },
   };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8') + '\nglobalThis.cacheVersion = VERSION;', context);
   async function request(file, mode = 'cors') {
@@ -65,5 +66,24 @@ test('activar borra solo versiones antiguas de Corrillo y la actualización espe
   assert.deepEqual(w.deleted, ['corrillo-v0']);
   assert.equal(w.state.claimed, 1);
   w.handlers.message({ data: { type: 'SKIP_WAITING' } });
+  assert.equal(w.state.skipped, 1);
+});
+
+test('la actualización automática espera mientras haya otra pestaña de Corrillo', async () => {
+  const w = worker(async () => new Response('ok'));
+  const sender = { id: 'uno', url: SCOPE }, other = { id: 'dos', url: SCOPE + 'index.html#/j/precio/jugar' };
+  const unrelated = { id: 'otra-app', url: new URL('/otra-app/', SCOPE).href };
+  async function requestUpdate(client) {
+    let task;
+    w.handlers.message({ data: { type: 'APPLY_UPDATE' }, source: client, waitUntil: (promise) => (task = promise) });
+    await task;
+  }
+  w.state.windows = [sender, other, unrelated];
+  await requestUpdate(sender);
+  assert.equal(w.state.skipped, 0);
+  w.state.windows = [sender, unrelated];
+  await requestUpdate(unrelated);
+  assert.equal(w.state.skipped, 0);
+  await requestUpdate(sender);
   assert.equal(w.state.skipped, 1);
 });

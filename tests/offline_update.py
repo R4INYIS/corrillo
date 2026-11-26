@@ -56,13 +56,15 @@ async def main():
             browser = await p.chromium.launch(channel=None if channel == 'chromium' else channel)
             context = await browser.new_context(viewport={'width': 390, 'height': 844})
             page = await context.new_page()
+            url = f'http://127.0.0.1:{server.server_port}/index.html'
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
-            await page.goto(f'http://127.0.0.1:{server.server_port}/index.html')
+            await page.goto(url)
             await page.evaluate('navigator.serviceWorker.ready')
             await page.wait_for_function('navigator.serviceWorker.controller !== null')
             await expect(page.locator('#offline-status')).to_contain_text('Disponible sin conexión')
             await expect(page.locator('#offline-status')).to_contain_text(f'Fotos: {IMAGES - 1} de {IMAGES}', timeout=20000)
+            await page.evaluate("Corrillo.store.set('sound', false)")
             await page.goto(page.url.split('#')[0] + '#/j/rompehielos')
             await page.get_by_role('button', name='Empezar', exact=True).click()
             await expect(page.locator('.play')).to_be_visible()
@@ -76,11 +78,11 @@ async def main():
             assert await page.locator('.stage').inner_text() == before, 'La actualización interrumpió la partida'
             await page.get_by_label('Salir de la partida', exact=True).click()
             await page.locator('.modal').get_by_role('button', name='Salir', exact=True).click()
-            await expect(page.locator('.setup')).to_be_visible()
-            await page.get_by_role('link', name='Volver al menú', exact=True).click()
-            await page.get_by_role('button', name='Actualizar a la nueva versión', exact=True).click()
             await page.wait_for_function('window.corrilloTestBuild === "B"')
+            await expect(page.locator('.setup')).to_be_visible()
+            assert await page.evaluate("Corrillo.store.get('sound', true)") is False
             assert 'corrillo-vtestB' in await page.evaluate('caches.keys()')
+            await page.goto(url + '#/')
             await context.set_offline(True)
             await page.reload()
             await expect(page.locator('.gcard')).to_have_count(28)
@@ -89,8 +91,19 @@ async def main():
             await page.get_by_role('button', name='Empezar', exact=True).click()
             await expect(page.get_by_label('Foto no disponible', exact=True)).to_be_visible()
             assert errors == [], errors
+
+            Handler.next_version = False
+            async with await browser.new_context() as reopened:
+                home = await reopened.new_page()
+                await home.goto(url)
+                await home.wait_for_function('navigator.serviceWorker.controller !== null')
+                assert await home.evaluate('window.corrilloTestBuild || null') is None
+                Handler.next_version = True
+                await home.reload()
+                await home.wait_for_function('window.corrilloTestBuild === "B"')
+                assert 'corrillo-vtestB' in await home.evaluate('caches.keys()')
             await browser.close()
-            print('OK: foto ausente, esenciales offline, A inmutable, aceptación de B y arranque offline de B.', flush=True)
+            print('OK: actualización automática al abrir y al salir de la partida, ajustes conservados y arranque offline.', flush=True)
     finally:
         await asyncio.to_thread(server.shutdown)
         server.server_close()

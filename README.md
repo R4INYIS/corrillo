@@ -7,7 +7,7 @@ Colección de 28 minijuegos sociales para jugar en grupo con un solo móvil. Es 
 - **En el ordenador:** doble clic en `index.html`.
 - **En el móvil, misma wifi:** doble clic en `servir.bat` (usa Python) y abre en el móvil `http://IP-DEL-PC:8000`. La IP aparece en la ventana.
 - **En el móvil, desde cualquier sitio:** sube la carpeta tal cual a un alojamiento estático (GitHub Pages, Netlify, Cloudflare Pages…). Con HTTPS se puede «Añadir a pantalla de inicio» y funciona sin conexión.
-- **Web publicada:** https://r4inyis.github.io/corrillo/. El menú indica cuándo está lista para usar sin conexión y avisa de nuevas versiones, que se pueden aplicar entre partidas.
+- **Web publicada:** https://r4inyis.github.io/corrillo/. Corrillo busca actualizaciones al abrirse y las aplica automáticamente entre partidas. El menú indica cuándo está listo para usar sin conexión.
 
 ## Estructura
 

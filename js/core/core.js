@@ -1136,6 +1136,7 @@
       });
       return;
     }
+    if (applyUpdate()) return;
     if (g && m[2]) {
       if (problem(g, loadCfg(g))) { location.replace('#/j/' + g.id); return; }
       return play(g);
@@ -1154,7 +1155,17 @@
     menu();
   }
 
-  let swRegistration = null, offlineReady = false, offlineFailed = false, reloadOnControl = false, offlineImages = null;
+  let swRegistration = null, offlineReady = false, offlineFailed = false, reloadPending = false, offlineImages = null;
+  function applyUpdate() {
+    if (session || document.hidden) return false;
+    if (reloadPending) { location.reload(); return true; }
+    swRegistration?.waiting?.postMessage({ type: 'APPLY_UPDATE' });
+    return false;
+  }
+  function checkForUpdate() {
+    if (applyUpdate() || document.hidden || !navigator.onLine || !swRegistration?.active || swRegistration.installing || swRegistration.waiting) return;
+    swRegistration.update().catch(() => {}); // La copia instalada sigue disponible cuando falla la conexión.
+  }
   function offlinePanel() {
     const el = h('div', { id: 'offline-status', role: 'status' });
     paintOffline(el);
@@ -1167,10 +1178,6 @@
       el.append(h('span', { class: 'small' }, ' Fotos: ' + offlineImages.images + ' de ' + offlineImages.total + '.'));
       if (offlineImages.images < offlineImages.total) el.append(btn('Completar fotos', () => swRegistration.active && swRegistration.active.postMessage({ type: 'WARM_IMAGES' }), 'small'));
     }
-    if (swRegistration && swRegistration.waiting && !session) el.append(btn('Actualizar a la nueva versión', () => {
-      reloadOnControl = true;
-      swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
-    }, 'small'));
   }
   const refreshOffline = () => paintOffline(document.getElementById('offline-status'));
   window.addEventListener('hashchange', route);
@@ -1179,21 +1186,38 @@
     C.loadCustom();
     route();
   });
-  document.addEventListener('visibilitychange', () => { if (session && document.visibilityState === 'visible') wake(true); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (session) wake(true);
+    checkForUpdate();
+  });
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
-    navigator.serviceWorker.register('sw.js').then((reg) => {
+    const serviceWorker = navigator.serviceWorker;
+    let controller = serviceWorker.controller;
+    serviceWorker.addEventListener('controllerchange', () => {
+      const next = serviceWorker.controller;
+      if (!next || next === controller) return;
+      if (controller) reloadPending = true;
+      controller = next;
+      applyUpdate();
+    });
+    window.addEventListener('online', checkForUpdate);
+    window.addEventListener('focus', checkForUpdate);
+    serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
       swRegistration = reg; refreshOffline();
-      reg.addEventListener('updatefound', () => {
+      const watchInstall = () => {
         const worker = reg.installing;
-        if (worker) worker.addEventListener('statechange', () => { if (worker.state === 'installed') setTimeout(refreshOffline, 0); });
-      });
-      navigator.serviceWorker.ready.then((ready) => {
+        if (worker) worker.addEventListener('statechange', () => { if (worker.state === 'installed') applyUpdate(); });
+      };
+      reg.addEventListener('updatefound', watchInstall);
+      watchInstall();
+      checkForUpdate();
+      serviceWorker.ready.then((ready) => {
         offlineReady = true; refreshOffline();
         if (ready.active) { ready.active.postMessage({ type: 'OFFLINE_STATUS' }); ready.active.postMessage({ type: 'WARM_IMAGES' }); }
       });
     }).catch(() => { offlineFailed = true; refreshOffline(); });
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloadOnControl) location.reload(); });
-    navigator.serviceWorker.addEventListener('message', (event) => {
+    serviceWorker.addEventListener('message', (event) => {
       const data = event.data;
       if (data && data.type === 'OFFLINE_STATUS' && Number.isInteger(data.images) && Number.isInteger(data.total)) { offlineImages = data; refreshOffline(); }
     });

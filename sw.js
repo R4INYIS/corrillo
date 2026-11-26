@@ -1,6 +1,6 @@
 /* Corrillo — service worker: guarda la app para jugar sin conexión.
    Al cambiar archivos, sube el número de VERSION para que los móviles descarguen la versión nueva. */
-const VERSION = 'corrillo-v16';
+const VERSION = 'corrillo-v17';
 const FILES = [
   "./",
   "index.html",
@@ -145,7 +145,7 @@ const INTEGRITY = {
   "js/content/palabras.js": "sha256-tOXG/JBFnAkc47/fJhgjesZWkmyupplpmvTkap+JouQ=",
   "js/content/preguntas.js": "sha256-wZcEgwSl+vZzcxqPYlqVpA1L61lXsouFQYBPxPtuIrM=",
   "js/content/universidad.js": "sha256-Mg6zxZEddgaDQ1IkgKmboepHRgumlY8jTKYYcycv5f0=",
-  "js/core/core.js": "sha256-EjKInC8VoOgLJ/MoHLvwjx1vVe7Z72B8YyDNU2EwQpU=",
+  "js/core/core.js": "sha256-A7ygQo1wubxmsmt1YoGE0YZ7mnUf3ntfdNQB0zdAfrQ=",
   "js/core/library.js": "sha256-xy07COtzuwVw5yxgbcfbcvj2U3TPXUBO+ZmPYbjm8I0=",
   "js/core/rules.js": "sha256-g4sPPuDAYyrgw3Yy5eE14MVk/apvLpCny3Cl98TlYOE=",
   "js/core/experience.js": "sha256-ebj0GLaCAdESuT7vq8U6sWdyucB9JKDtv5N8m+vbayk=",
@@ -255,7 +255,7 @@ const INTEGRITY = {
   "img/precios/youtube.jpg": "sha256-Tpx6EkkuaaO5hdbxe5fq0Qhj8scA8YCyz17ZZNlkfHY="
 };
 const resource = (path) => new Request(new URL(path, self.registration.scope).href, { cache: 'reload', integrity: INTEGRITY[path] || '' });
-/* Las actualizaciones esperan a cerrar la app o a pulsar «Actualizar» en el menú. */
+/* La actualización queda lista tras guardar todos los archivos imprescindibles. */
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(ESSENTIAL.map(resource))).catch(async (error) => { await caches.delete(VERSION); throw error; })));
 async function status(client) {
   const cache = await caches.open(VERSION);
@@ -276,9 +276,16 @@ async function warm(client) {
   })().finally(() => { warming = null; });
   await warming; await status(client);
 }
+async function applyUpdate(clientId) {
+  // Otra pestaña podría tener una partida abierta. La activación cambia el controlador de toda la app.
+  const clients = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+    .filter((client) => client.url.startsWith(self.registration.scope));
+  if (clients.length === 1 && clients[0].id === clientId) await self.skipWaiting();
+}
 self.addEventListener('message', (e) => {
   if (!e.data) return;
-  if (e.data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (e.data.type === 'SKIP_WAITING') self.skipWaiting(); // El menú de las versiones anteriores aún envía este mensaje.
+  if (e.data.type === 'APPLY_UPDATE' && e.source?.id) e.waitUntil(applyUpdate(e.source.id));
   if (e.data.type === 'OFFLINE_STATUS') e.waitUntil(status(e.source));
   if (e.data.type === 'WARM_IMAGES') e.waitUntil(warm(e.source));
 });
