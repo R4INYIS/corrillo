@@ -1136,7 +1136,7 @@
       });
       return;
     }
-    if (applyUpdate()) return;
+    if (reloadIfIdle()) return;
     if (g && m[2]) {
       if (problem(g, loadCfg(g))) { location.replace('#/j/' + g.id); return; }
       return play(g);
@@ -1156,14 +1156,15 @@
   }
 
   let swRegistration = null, offlineReady = false, offlineFailed = false, reloadPending = false, offlineImages = null;
-  function applyUpdate() {
-    if (session || document.hidden) return false;
-    if (reloadPending) { location.reload(); return true; }
-    swRegistration?.waiting?.postMessage({ type: 'APPLY_UPDATE' });
-    return false;
+  function reloadIfIdle() {
+    if (!reloadPending || session || document.hidden) return false;
+    location.reload();
+    return true;
   }
   function checkForUpdate() {
-    if (applyUpdate() || document.hidden || !navigator.onLine || !swRegistration?.active || swRegistration.installing || swRegistration.waiting) return;
+    if (reloadIfIdle() || document.hidden || !swRegistration?.active) return;
+    if (!session) swRegistration.active.postMessage({ type: 'CHECK_CLIENT_VERSION' });
+    if (!navigator.onLine || swRegistration.installing || swRegistration.waiting) return;
     swRegistration.update().catch(() => {}); // La copia instalada sigue disponible cuando falla la conexión.
   }
   function offlinePanel() {
@@ -1199,18 +1200,12 @@
       if (!next || next === controller) return;
       if (controller) reloadPending = true;
       controller = next;
-      applyUpdate();
+      reloadIfIdle();
     });
     window.addEventListener('online', checkForUpdate);
     window.addEventListener('focus', checkForUpdate);
     serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
       swRegistration = reg; refreshOffline();
-      const watchInstall = () => {
-        const worker = reg.installing;
-        if (worker) worker.addEventListener('statechange', () => { if (worker.state === 'installed') applyUpdate(); });
-      };
-      reg.addEventListener('updatefound', watchInstall);
-      watchInstall();
       checkForUpdate();
       serviceWorker.ready.then((ready) => {
         offlineReady = true; refreshOffline();
@@ -1219,6 +1214,7 @@
     }).catch(() => { offlineFailed = true; refreshOffline(); });
     serviceWorker.addEventListener('message', (event) => {
       const data = event.data;
+      if (data?.type === 'RELOAD_WHEN_IDLE') { reloadPending = true; reloadIfIdle(); }
       if (data && data.type === 'OFFLINE_STATUS' && Number.isInteger(data.images) && Number.isInteger(data.total)) { offlineImages = data; refreshOffline(); }
     });
   }

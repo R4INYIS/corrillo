@@ -69,9 +69,22 @@ async def main():
             await page.get_by_role('button', name='Empezar', exact=True).click()
             await expect(page.locator('.play')).to_be_visible()
             before = await page.locator('.stage').inner_text()
+            idle = await context.new_page()
+            await idle.goto(url)
+            await idle.wait_for_function('navigator.serviceWorker.controller !== null')
+            await page.bring_to_front()
             Handler.next_version = True
             await page.evaluate('navigator.serviceWorker.getRegistration().then(reg=>reg.update())')
-            await page.wait_for_function('navigator.serviceWorker.getRegistration().then(reg=>!!reg.waiting)')
+            await page.wait_for_function("caches.keys().then(keys => keys.includes('corrillo-vtestB'))")
+            # Una pestaña nueva recibe B aunque otra siga jugando con A.
+            newcomer = await context.new_page()
+            await newcomer.goto(url)
+            await newcomer.wait_for_function('window.corrilloTestBuild === "B"')
+            await newcomer.close()
+            await idle.bring_to_front()
+            await idle.wait_for_function('window.corrilloTestBuild === "B"')
+            await idle.close()
+            await page.bring_to_front()
             old_core = await page.evaluate("fetch('js/core/core.js').then(r=>r.text())")
             assert 'corrilloTestBuild' not in old_core, 'A recibió un script incompatible de B'
             assert await page.evaluate('window.corrilloTestBuild || null') is None

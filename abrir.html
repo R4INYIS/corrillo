@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Abriendo Corrillo</title>
+</head>
+<body>
+  <p role="status">Buscando la versión más reciente de Corrillo…</p>
+  <script>
+    // Esta página también se puede cargar bajo los service workers previos a la v18.
+    (function () {
+      const open = () => location.replace('index.html');
+      const serviceWorker = navigator.serviceWorker;
+      if (!serviceWorker) return open();
+      const timeout = setTimeout(open, 15000);
+      const ready = () => { clearTimeout(timeout); open(); };
+      serviceWorker.addEventListener('controllerchange', ready, { once: true });
+      serviceWorker.addEventListener('message', ({ data }) => {
+        const match = /^corrillo-v(\d+)$/.exec(data?.version);
+        if (data?.type === 'OFFLINE_STATUS' && match && Number(match[1]) >= 18) ready();
+      });
+      serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((registration) => {
+        registration.active?.postMessage({ type: 'OFFLINE_STATUS' });
+        if (registration.active && !registration.installing) return registration.update();
+      }).catch(ready);
+    })();
+  </script>
+</body>
+</html>

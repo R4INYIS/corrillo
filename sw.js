@@ -1,9 +1,10 @@
 /* Corrillo — service worker: guarda la app para jugar sin conexión.
    Al cambiar archivos, sube el número de VERSION para que los móviles descarguen la versión nueva. */
-const VERSION = 'corrillo-v17';
+const VERSION = 'corrillo-v18';
 const FILES = [
   "./",
   "index.html",
+  "abrir.html",
   "manifest.webmanifest",
   "css/styles.css",
   "icons/icon-180.png",
@@ -133,6 +134,7 @@ const OPTIONAL = FILES.filter((path) => path.startsWith('img/'));
 const INTEGRITY = {
   "./": "sha256-w+FMavr5H9kMEPIxstuOKkIClWlbBULlSntu45KdvT4=",
   "index.html": "sha256-w+FMavr5H9kMEPIxstuOKkIClWlbBULlSntu45KdvT4=",
+  "abrir.html": "sha256-YcJbx3OV4oLWlWbG1XdW+TYCYsmY6bbFeFtLdN9LLXs=",
   "manifest.webmanifest": "sha256-rQd3xTjpWDTuvkO/KkpFVtvkBhxMFczAWCMzBYgLWtw=",
   "css/styles.css": "sha256-tQbS3JbZ5olp8kqg7rL+LzBjNbCplFSpTHo3hhjiTrM=",
   "icons/icon-180.png": "sha256-7NL2kBa4CWKtv8L35rNpMPxxCSdw178zMpvWkXnzY/I=",
@@ -145,7 +147,7 @@ const INTEGRITY = {
   "js/content/palabras.js": "sha256-tOXG/JBFnAkc47/fJhgjesZWkmyupplpmvTkap+JouQ=",
   "js/content/preguntas.js": "sha256-wZcEgwSl+vZzcxqPYlqVpA1L61lXsouFQYBPxPtuIrM=",
   "js/content/universidad.js": "sha256-Mg6zxZEddgaDQ1IkgKmboepHRgumlY8jTKYYcycv5f0=",
-  "js/core/core.js": "sha256-A7ygQo1wubxmsmt1YoGE0YZ7mnUf3ntfdNQB0zdAfrQ=",
+  "js/core/core.js": "sha256-oqBVEkN+qHPcHGCabDm+qxToLfNqAkz1+6qU2HLLkQ8=",
   "js/core/library.js": "sha256-xy07COtzuwVw5yxgbcfbcvj2U3TPXUBO+ZmPYbjm8I0=",
   "js/core/rules.js": "sha256-g4sPPuDAYyrgw3Yy5eE14MVk/apvLpCny3Cl98TlYOE=",
   "js/core/experience.js": "sha256-ebj0GLaCAdESuT7vq8U6sWdyucB9JKDtv5N8m+vbayk=",
@@ -255,8 +257,32 @@ const INTEGRITY = {
   "img/precios/youtube.jpg": "sha256-Tpx6EkkuaaO5hdbxe5fq0Qhj8scA8YCyz17ZZNlkfHY="
 };
 const resource = (path) => new Request(new URL(path, self.registration.scope).href, { cache: 'reload', integrity: INTEGRITY[path] || '' });
-/* La actualización queda lista tras guardar todos los archivos imprescindibles. */
-self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(ESSENTIAL.map(resource))).catch(async (error) => { await caches.delete(VERSION); throw error; })));
+const snapshotURL = new URL('.corrillo-snapshot', self.registration.scope).href;
+const releaseCaches = async () => (await caches.keys()).filter((key) => key.startsWith('corrillo-v'));
+const readSnapshot = async (release) => (await caches.match(snapshotURL, { cacheName: release }))?.json();
+const writeSnapshot = async (value) => (await caches.open(VERSION)).put(snapshotURL, new Response(JSON.stringify(value)));
+const appWindows = async () => (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+  .filter((client) => client.url.startsWith(self.registration.scope));
+let currentSnapshot;
+const getSnapshot = () => currentSnapshot ||= readSnapshot(VERSION);
+
+async function installRelease() {
+  const cache = await caches.open(VERSION);
+  await cache.addAll(ESSENTIAL.map(resource));
+  const earlier = (await releaseCaches()).filter((key) => key !== VERSION);
+  const versions = await Promise.all(earlier.map(async (key) => ({ key, snapshot: await readSnapshot(key) })));
+  const active = versions.reverse().find((entry) => entry.snapshot?.active);
+  // La v16 y la v17 solo conservaban su caché activa y, mientras esperaban, la siguiente.
+  const previous = active?.key || earlier[0] || null;
+  const priorPins = active?.snapshot.pins || {};
+  const pins = Object.fromEntries((await appWindows()).flatMap(({ id }) => {
+    const release = priorPins[id] || previous;
+    return release ? [[id, release]] : [];
+  }));
+  await writeSnapshot({ active: false, previous, pins });
+  await self.skipWaiting();
+}
+self.addEventListener('install', (e) => e.waitUntil(installRelease().catch(async (error) => { await caches.delete(VERSION); throw error; })));
 async function status(client) {
   const cache = await caches.open(VERSION);
   const present = await Promise.all(OPTIONAL.map((file) => cache.match(new URL(file, self.registration.scope).href)));
@@ -276,31 +302,45 @@ async function warm(client) {
   })().finally(() => { warming = null; });
   await warming; await status(client);
 }
-async function applyUpdate(clientId) {
-  // Otra pestaña podría tener una partida abierta. La activación cambia el controlador de toda la app.
-  const clients = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
-    .filter((client) => client.url.startsWith(self.registration.scope));
-  if (clients.length === 1 && clients[0].id === clientId) await self.skipWaiting();
-}
 self.addEventListener('message', (e) => {
   if (!e.data) return;
-  if (e.data.type === 'SKIP_WAITING') self.skipWaiting(); // El menú de las versiones anteriores aún envía este mensaje.
-  if (e.data.type === 'APPLY_UPDATE' && e.source?.id) e.waitUntil(applyUpdate(e.source.id));
+  if (e.data.type === 'CHECK_CLIENT_VERSION' && e.source) e.waitUntil(getSnapshot().then((snapshot) => {
+    if (snapshot?.pins[e.source.id]) e.source.postMessage({ type: 'RELOAD_WHEN_IDLE' });
+  }));
   if (e.data.type === 'OFFLINE_STATUS') e.waitUntil(status(e.source));
   if (e.data.type === 'WARM_IMAGES') e.waitUntil(warm(e.source));
 });
-self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('corrillo-v') && k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+async function activateRelease() {
+  const prepared = await getSnapshot();
+  const pins = Object.fromEntries((await appWindows()).flatMap(({ id }) => {
+    const release = prepared.pins[id] || prepared.previous;
+    return release ? [[id, release]] : [];
+  }));
+  const snapshot = { active: true, previous: prepared.previous, pins };
+  currentSnapshot = Promise.resolve(snapshot);
+  await writeSnapshot(snapshot);
+  const inUse = new Set([VERSION, ...Object.values(pins)]);
+  await Promise.all((await releaseCaches()).filter((key) => !inUse.has(key)).map((key) => caches.delete(key)));
+  await self.clients.claim();
+}
+self.addEventListener('activate', (e) => e.waitUntil(activateRelease()));
 /* Solo archivos de esta app. Una respuesta HTTP de error nunca sustituye una copia buena. */
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   url.search = ''; url.hash = '';
-  if (!APP_URLS.has(url.href)) return;
+  const navigation = e.request.mode === 'navigate';
+  const bundled = APP_URLS.has(url.href);
+  if (!url.href.startsWith(self.registration.scope) || (!bundled && navigation)) return;
   e.respondWith((async () => {
-    const cache = await caches.open(VERSION);
-    const fallback = async () => (await cache.match(url.href)) || (e.request.mode === 'navigate' ? await cache.match(new URL('index.html', self.registration.scope).href) : null);
+    // Una pestaña que ya cargó la app conserva sus archivos hasta su próxima navegación.
+    const pinned = !navigation && (await getSnapshot())?.pins[e.clientId];
+    const cache = await caches.open(pinned || VERSION);
+    const fallback = async () => (await cache.match(url.href)) || (navigation ? await cache.match(new URL('index.html', self.registration.scope).href) : null);
     const saved = await fallback();
     if (saved) return saved;
+    if (!bundled) return fetch(e.request);
+    if (pinned) return Response.error();
     const path = FILES.find((file) => new URL(file, self.registration.scope).href === url.href);
     /* Un script ausente nunca se sustituye por el de otra publicación. */
     if (ESSENTIAL.includes(path)) return Response.error();
